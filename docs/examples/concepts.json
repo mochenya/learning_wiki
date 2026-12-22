@@ -1,0 +1,100 @@
+[
+  {
+    "id": "rust",
+    "title": "Rust",
+    "level": "domain",
+    "aliases": [],
+    "parent_ids": [],
+    "updated_at": "2026-12-21T00:00:00+08:00"
+  },
+  {
+    "id": "computer-systems",
+    "title": "计算机系统",
+    "level": "domain",
+    "aliases": [],
+    "parent_ids": [],
+    "updated_at": "2026-12-21T00:00:00+08:00"
+  },
+  {
+    "id": "docker",
+    "title": "Docker",
+    "level": "domain",
+    "aliases": [],
+    "parent_ids": [],
+    "updated_at": "2026-12-21T00:00:00+08:00"
+  },
+  {
+    "id": "agent",
+    "title": "Agent",
+    "level": "domain",
+    "aliases": [],
+    "parent_ids": [],
+    "updated_at": "2026-12-21T00:00:00+08:00"
+  },
+  {
+    "id": "rust-ownership-borrowing",
+    "title": "Rust 所有权与借用",
+    "level": "topic",
+    "aliases": [
+      "Ownership",
+      "Borrowing"
+    ],
+    "parent_ids": [
+      "rust"
+    ],
+    "summary": "讨论值的归属与访问权限。",
+    "body": "## 字段借用\n\n对普通结构体直接访问字段时，借用检查可以分别处理不同字段。例子中只借用 user.name，允许修改的 user.age 仍可单独写入。换成接收 &mut self 的方法时应重新检查借用范围。\n\n[技术依据 · Rust Reference](https://doc.rust-lang.org/reference/expressions/field-expr.html)",
+    "updated_at": "2026-12-21T00:00:00+08:00"
+  },
+  {
+    "id": "rust-memory-layout",
+    "title": "Rust 内存布局",
+    "level": "topic",
+    "aliases": [
+      "Rust memory layout"
+    ],
+    "parent_ids": [
+      "rust",
+      "computer-systems"
+    ],
+    "summary": "值、引用和底层存储的位置及关系。",
+    "updated_at": "2026-12-21T00:00:00+08:00"
+  },
+  {
+    "id": "stack-heap-memory",
+    "title": "栈与堆内存管理",
+    "level": "topic",
+    "aliases": [
+      "栈帧与堆分配"
+    ],
+    "parent_ids": [
+      "computer-systems"
+    ],
+    "summary": "程序运行时的栈帧与动态内存分配。",
+    "updated_at": "2026-12-21T00:00:00+08:00"
+  },
+  {
+    "id": "docker-architecture",
+    "title": "Docker 架构与系统原语",
+    "level": "topic",
+    "aliases": [
+      "Docker 原理"
+    ],
+    "parent_ids": [
+      "docker"
+    ],
+    "updated_at": "2026-12-21T00:00:00+08:00"
+  },
+  {
+    "id": "agent-memory",
+    "title": "Agent 记忆管理",
+    "level": "topic",
+    "aliases": [
+      "Agent Memory"
+    ],
+    "parent_ids": [
+      "agent"
+    ],
+    "updated_at": "2026-12-21T00:00:00+08:00"
+  }
+]

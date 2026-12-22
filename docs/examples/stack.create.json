@@ -1,0 +1,55 @@
+{
+  "title": "栈的后进先出与变量提前销毁",
+  "started_at": "2026-12-11T11:25:00+08:00",
+  "source": {"provider": "chatgpt"},
+  "recap": "从数据结构中的栈与堆转到运行时内存管理。用户追问中间的 B 如何提前销毁，AI 举例说明了堆的独立释放。",
+  "ai_covered_range": [
+    "数据结构中的栈与二叉堆",
+    "栈帧与栈指针",
+    "动态内存分配与分配器",
+    "虚拟内存与程序运行时",
+    "Rust String 与堆内存释放"
+  ],
+  "user_focus_range": [
+    "栈内存如何排列，栈指针指向哪里",
+    "编译期能否确定数据大小与内存分配的关系",
+    "连续排列的 A、B、C 为什么允许先销毁 B"
+  ],
+  "user_expressions": [
+    {
+      "id": "e1",
+      "kind": "self_report",
+      "statement": "我对内存中的栈与堆比较模糊，怀疑自己缺少相关硬件背景。"
+    },
+    {
+      "id": "e2",
+      "kind": "restatement",
+      "statement": "我理解堆内存是用于动态分配内存的区域，和数据结构中的二叉堆是两个概念。"
+    },
+    {
+      "id": "e3",
+      "kind": "challenge",
+      "statement": "如果 A、B、C 依次存放在栈上，先销毁中间的 B 看起来违反了后进先出规则。"
+    }
+  ],
+  "doubts": [
+    {
+      "id": "d1",
+      "point": "堆内存与数据结构中的堆是同一个概念吗？",
+      "status": "resolved",
+      "ref": "e2",
+      "resolution": "用户已用自己的话区分动态分配区域与二叉堆。"
+    },
+    {
+      "id": "d2",
+      "point": "提前销毁栈上的 B 是否违反 LIFO？",
+      "status": "unresolved",
+      "ref": "e3",
+      "resolution": "AI 的例子只涉及堆内存。"
+    }
+  ],
+  "concepts": [
+    {"id": "stack-heap-memory", "note": "内存组织、分配与释放顺序"},
+    {"id": "rust-memory-layout", "note": "讨论 String 的存储和提前销毁"}
+  ]
+}

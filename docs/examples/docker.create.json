@@ -1,0 +1,19 @@
+{
+  "title": "从 Linux 系统原语学习 Docker",
+  "source": {"provider": "chatgpt"},
+  "recap": "询问 Docker 的系统原语和学习顺序。AI 建议从 Linux 内核机制入手，再学习容器架构和工程实践。",
+  "ai_covered_range": [
+    "Linux 内核提供的容器隔离能力",
+    "Namespaces 和 Cgroups",
+    "Docker 的系统学习路径"
+  ],
+  "user_focus_range": [
+    "Docker 依赖哪些系统原语",
+    "如何安排从底层机制到实际使用的学习顺序"
+  ],
+  "user_expressions": [],
+  "doubts": [],
+  "concepts": [
+    {"id": "docker-architecture", "note": "从系统原语规划学习路线"}
+  ]
+}

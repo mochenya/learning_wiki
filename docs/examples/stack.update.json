@@ -1,0 +1,28 @@
+{
+  "id": "s-stack-01",
+  "recap": "从数据结构转到运行时内存管理。用户指出堆内存的例子没有解释栈上的 B，AI 随后重新讨论栈内存。",
+  "ai_covered_range": [
+    "数据结构中的栈与二叉堆",
+    "栈帧与栈指针",
+    "动态内存分配与分配器",
+    "虚拟内存与程序运行时",
+    "Rust String 与堆内存释放",
+    "栈上局部变量与栈空间回收"
+  ],
+  "user_expressions": [
+    {
+      "id": "e4",
+      "kind": "challenge",
+      "statement": "AI 举的是 String 在堆上的例子，我问的是栈上中间的 B 怎么能提前销毁。"
+    }
+  ],
+  "doubts": [
+    {
+      "id": "d2",
+      "point": "提前销毁栈上的 B 是否违反 LIFO？",
+      "status": "unknown",
+      "ref": "e4",
+      "resolution": "AI 改为讨论栈上的例子，尚未看到用户反馈。"
+    }
+  ]
+}

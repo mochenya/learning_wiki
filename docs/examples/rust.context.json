@@ -1,0 +1,17 @@
+{
+  "session_id": "s-rust-01",
+  "source": {"provider": "chatgpt"},
+  "focus": "借用检查能否精确到结构体字段",
+  "expression": {
+    "id": "e3",
+    "kind": "prediction",
+    "statement": "我还没学到结构体，推测借用 user.name 后不能修改 user.age，因为后面还要打印 name，我觉得修改 age 也会涉及整个 user。"
+  },
+  "doubt": {
+    "id": "d2",
+    "point": "借用 user.name 会限制修改 user.age 吗？",
+    "status": "unknown",
+    "ref": "e3",
+    "resolution": "AI 指出此例中不同字段可以分别借用。"
+  }
+}

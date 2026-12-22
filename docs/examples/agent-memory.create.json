@@ -1,0 +1,32 @@
+{
+  "title": "Agent 长期记忆该在什么时候写入",
+  "started_at": "2026-12-19T14:20:35+08:00",
+  "source": {"provider": "codex", "session_id": "example-codex-thread"},
+  "recap": "设计个人 Agent 的长期记忆时，比较全量历史检索和选择性提取。用户调整了写入时机的设想，仍在考虑筛选标准。",
+  "ai_covered_range": ["会话历史检索", "长期记忆提取与合并", "无关记忆对上下文的影响"],
+  "user_focus_range": ["是否需要每轮都提取记忆", "哪些信息值得长期保存"],
+  "user_expressions": [
+    {
+      "id": "e1",
+      "kind": "challenge",
+      "statement": "每轮都提取记忆，临时要求和重复信息会不会影响下次检索？"
+    },
+    {
+      "id": "e2",
+      "kind": "revision",
+      "statement": "我原本想每轮提取，现在更倾向于等任务完成后再选择性提取，但还没想好什么信息该保留。"
+    }
+  ],
+  "doubts": [
+    {
+      "id": "d1",
+      "point": "何时提取长期记忆，依据什么筛选？",
+      "status": "partial",
+      "ref": "e2",
+      "resolution": "用户倾向于任务结束后提取，筛选标准待定。"
+    }
+  ],
+  "concepts": [
+    {"id": "agent-memory", "note": "记忆写入时机与提取标准"}
+  ]
+}
