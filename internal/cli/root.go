@@ -21,6 +21,7 @@ import (
 	"learningwiki/internal/domain"
 	"learningwiki/internal/sqlite"
 	"learningwiki/internal/transport"
+	"learningwiki/internal/update"
 )
 
 // caller 让同一业务命令在本地执行或交给远程 MCP。
@@ -59,6 +60,10 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		cmd.RunE = func(cmd *cobra.Command, args []string) error { return opts.execute(cmd, args, def.action) }
 		for _, f := range strings.Fields(def.flags) {
 			switch f {
+			case "check":
+				cmd.Flags().Bool(f, false, "只检查版本，不安装")
+			case "to":
+				cmd.Flags().String(f, "", "指定发布版本，例如 0.1.1")
 			case "verbose":
 				cmd.Flags().Bool(f, false, "显示提交、Go 版本和目标平台")
 			case "dry-run":
@@ -92,6 +97,29 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 	ctx := cmd.Context()
 	show := func(v any) error { return display(cmd.OutOrStdout(), action, v, o.json) }
 	switch action {
+	case "update":
+		target, _ := cmd.Flags().GetString("to")
+		check, _ := cmd.Flags().GetBool("check")
+		if cmd.Flags().Changed("to") && target == "" {
+			return errors.New("--to 需要版本号")
+		}
+		result, err := update.Run(ctx, target, check)
+		if err != nil {
+			return err
+		}
+		if o.json {
+			return show(result)
+		}
+		if result.Development {
+			return show(fmt.Sprintf("当前为开发版 %s，目标发布版 %s，请用原安装方式更新。", result.Current, result.Target))
+		}
+		if result.Updated {
+			return show(fmt.Sprintf("已更新 %s → %s。请重启正在运行的 Learning Wiki MCP 服务。", result.Current, result.Target))
+		}
+		if result.Available {
+			return show(fmt.Sprintf("可更新 %s → %s，运行 learningwiki update --to %s", result.Current, result.Target, result.Target))
+		}
+		return show(fmt.Sprintf("当前 %s，目标 %s，无需升级。", result.Current, result.Target))
 	case "version":
 		verbose, _ := cmd.Flags().GetBool("verbose")
 		if !verbose {

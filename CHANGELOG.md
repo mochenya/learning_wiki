@@ -3,6 +3,14 @@
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，版本规则见[开发规范](docs/conventions.md#构建与发布)。
 
 ## [Unreleased]
+## [0.1.1] - 2026-12-22
+
+### 新增
+
+- Linux、macOS 和 Windows 可用安装脚本安装发布包，通过 `learningwiki update` 检查或升级版本。
+- v0.1.0 用户首次升级时请先移走旧程序或另选安装目录，按[安装指南](docs/usage.md)安装新版。
+
+## [0.1.0] - 2026-12-22
 
 ### 新增
 

@@ -2,7 +2,50 @@
 
 [接口契约](api.md) · [Agent 技能](../skills/learningwiki/SKILL.md)
 
-## 本地开始
+## Linux 和 macOS 安装
+
+支持 amd64 和 arm64。先下载[安装脚本](../scripts/install.sh)，检查后执行。需要 sh、curl、tar、awk 和 sha256sum 或 shasum，无需 Go 或管理员权限。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mochenya/learning_wiki/main/scripts/install.sh -o install.sh
+sh install.sh
+"$HOME/.local/bin/learningwiki" --version
+```
+
+默认从 GitHub Releases 安装最新稳定版，不覆盖已有程序，不修改 shell 配置。若 PATH 缺少安装目录，在 shell 配置中加入 `export PATH="$HOME/.local/bin:$PATH"`。首次使用本地库运行 `learningwiki init`，远程模式无需初始化。
+
+用 `LEARNINGWIKI_INSTALL_DIR="$HOME/bin" LEARNINGWIKI_VERSION=0.1.0 sh install.sh` 可指定绝对目录和版本。旧版 v0.1.0 尚无自更新命令。切换到支持更新的发布版时，先移走旧程序或另选目录安装，使用 `command -v learningwiki` 确认可执行文件路径。
+
+## Windows 安装
+
+支持 x64 和 ARM64，使用 Windows PowerShell 5.1 或 PowerShell 7。可从仓库运行[安装脚本](../scripts/install.ps1)，也可下载后先检查脚本内容，再按本机的脚本执行策略运行。
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/mochenya/learning_wiki/main/scripts/install.ps1 -OutFile install.ps1
+.\install.ps1
+& "$env:LOCALAPPDATA\LearningWiki\bin\learningwiki.exe" --version
+```
+
+默认安装最新稳定版，可用 `.\install.ps1 -Version 0.1.0 -InstallDir "$HOME\bin"` 指定版本和目录。脚本不会修改 PATH 或覆盖同名文件。可把安装目录加入用户 PATH，重新打开终端后用 `Get-Command learningwiki` 确认路径。v0.1.0 没有更新命令，首次切换时需先移走旧程序或另选目录安装。
+
+## CLI 自更新
+
+以下命令适用于 Linux、macOS 和 Windows。
+
+| 命令 | 行为 |
+|---|---|
+| `learningwiki update --check` | 只读取发布清单，不下载程序 |
+| `learningwiki update` | 升级到最新稳定版，当前版本相同或更高时不改动 |
+| `learningwiki update --to 0.1.1` | 指定已发布版本，可带 v 前缀，候选版需显式指定如 `0.1.1-rc.1` |
+| `learningwiki update --check --json` | 输出操作前的 current、目标 target、是否存在更高版本 available、本次是否完成更新 updated。开发版另有 development=true，不参与版本比较 |
+
+自更新仅替换由脚本安装、同目录 `.learningwiki-install` 记录路径匹配的程序。源码构建和其他安装方式请按原方式升级。安装和更新会核对同一 Release 的 SHA256 清单并试运行新程序。校验和能发现文件损坏，无法独立验证发布者身份。
+
+更新成功后请重启正在运行的 MCP 服务。更新命令不读取个人配置或数据库，不提供版本回滚或降级。其他命令不会自动检查版本。
+
+Windows 建议先关闭使用同一程序的 MCP 服务。若无法直接替换运行中的文件，更新器会先把旧程序移到同目录的 `.learningwiki-new-*.exe.old`，再放入新程序。第二步失败时尝试恢复旧文件。若中途断电导致正式路径缺失，可在确认来源后把对应旧文件改回 `learningwiki.exe`。成功后若旧文件仍被占用，后台 PowerShell 会重试清理约 30 秒，仍被占用时可能留下临时文件。
+
+## 从源码构建
 
 在仓库根目录用 Go 1.26 或更高版本构建。推荐使用 GNU Make 和 POSIX shell，安装了 Git 时会自动写入版本信息。首次运行 `init` 会创建配置和空库，已有配置为 remote 时无需初始化。
 

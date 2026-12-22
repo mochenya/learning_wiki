@@ -38,3 +38,11 @@ func TestVersion(t *testing.T) {
 		t.Fatal(info)
 	}
 }
+
+func TestUpdateInvalidTarget(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	err := Run(t.Context(), []string{"update", "--to=", "--json", "--config", "missing"}, nil, &stdout, &stderr)
+	if err == nil || stdout.Len() != 0 || !json.Valid(stderr.Bytes()) || !strings.Contains(stderr.String(), "--to") {
+		t.Fatalf("err=%v stdout=%s stderr=%s", err, stdout.String(), stderr.String())
+	}
+}

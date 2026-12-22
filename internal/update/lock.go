@@ -1,0 +1,30 @@
+package update
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+// 以安装标记作为锁，避免多个更新进程分别锁住替换前后的不同程序文件。
+func lockInstall(path string) (*os.File, error) {
+	unmanaged := errors.New("缺少匹配的安装记录，请通过原安装方式升级")
+	marker := filepath.Join(filepath.Dir(path), ".learningwiki-install")
+	info, err := os.Lstat(marker)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(path)+1) {
+		return nil, unmanaged
+	}
+	data, err := os.ReadFile(marker)
+	if err != nil || string(data) != path+"\n" {
+		return nil, unmanaged
+	}
+	f, err := os.Open(marker)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockFile(f); err != nil {
+		f.Close()
+		return nil, errors.New("无法锁定安装记录，可能已有更新在进行")
+	}
+	return f, nil
+}

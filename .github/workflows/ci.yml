@@ -34,3 +34,28 @@ jobs:
 
       - name: Check binary
         run: ./bin/learningwiki version --verbose
+
+  install:
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - name: Test installer and self-update
+        run: go test ./internal/update
+      - name: Test Windows PowerShell installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $binary = Join-Path $env:RUNNER_TEMP 'learningwiki.exe'
+          go build -ldflags '-X learningwiki/internal/buildinfo.Version=1.2.3' -o $binary ./cmd/learningwiki
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/install_test.ps1 -Binary $binary
