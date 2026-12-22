@@ -1,0 +1,29 @@
+version: 2
+project_name: learningwiki
+dist: dist/release
+
+builds:
+  - main: ./cmd/learningwiki
+    binary: learningwiki
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X learningwiki/internal/buildinfo.Version={{ .Version }}
+      - -X learningwiki/internal/buildinfo.Commit={{ .ShortCommit }}
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    # 只包含可执行文件，跳过默认附带的项目文档。
+    files: ["none*"]
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  prerelease: auto

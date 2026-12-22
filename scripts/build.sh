@@ -26,6 +26,14 @@ if [ -e .git ] && command -v git >/dev/null && git rev-parse --verify HEAD >/dev
 	fi
 fi
 
+if [ "$1" = verify-tag ]; then
+	if [ "$release" != true ] || [ "v$version" != "$2" ]; then
+		echo "触发标签必须与干净工作区的 vX.Y.Z 或 vX.Y.Z-rc.N 标签一致" >&2
+		exit 1
+	fi
+	exit 0
+fi
+
 pkg=learningwiki/internal/buildinfo
 flags="-X $pkg.Version=$version -X $pkg.Commit=$commit"
 out="bin/learningwiki$(go env GOEXE)"

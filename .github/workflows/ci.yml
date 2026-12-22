@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ["v[0-9]*"]
   pull_request:
     branches: [main]
 
@@ -35,16 +34,3 @@ jobs:
 
       - name: Check binary
         run: ./bin/learningwiki version --verbose
-
-      - name: Package Linux, macOS and Windows
-        if: github.ref_type == 'tag'
-        run: bash scripts/package.sh "$GITHUB_REF_NAME"
-
-      - name: Upload packages and checksums
-        if: github.ref_type == 'tag'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: learningwiki-${{ github.ref_name }}
-          path: dist/packages/
-          if-no-files-found: error
-          compression-level: 0
