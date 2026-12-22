@@ -55,6 +55,7 @@ type query struct {
 	Status                             []string
 	Limit                              int
 }
+
 type page[T any] struct {
 	Items  []T    `json:"items"`
 	Cursor string `json:"next_cursor,omitempty"`
@@ -155,6 +156,7 @@ func descendants(g domain.Graph, id string) map[string]bool {
 	}
 	return included
 }
+
 func date(s domain.Session) time.Time {
 	v := s.Started
 	if v == "" {
@@ -163,6 +165,7 @@ func date(s domain.Session) time.Time {
 	t, _ := time.Parse(time.RFC3339, v)
 	return t
 }
+
 func filterTimeline(all []domain.Session, q query, g domain.Graph) ([]domain.Session, error) {
 	var from, to time.Time
 	var err error

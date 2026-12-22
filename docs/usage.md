@@ -2,6 +2,18 @@
 
 [接口契约](api.md) · [Agent 技能](../skills/learningwiki/SKILL.md)
 
+## 本地开始
+
+在仓库根目录用 Go 1.26 或更高版本构建。首次运行 `init` 会创建配置和空库，已有配置为 remote 时无需初始化。
+
+```bash
+go build -o ./bin/learningwiki ./cmd/learningwiki
+./bin/learningwiki init
+./bin/learningwiki doctor
+```
+
+下文假设 `learningwiki` 已加入 PATH，也可直接用 `./bin/learningwiki`。
+
 ## 一次学习通常只要一次读、一次写
 
 假设用户问「借用了 user.name，为什么调用一个需要 &mut self 的方法可能冲突？」

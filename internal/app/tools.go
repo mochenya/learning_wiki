@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
+
 	"learningwiki/docs"
 	"learningwiki/internal/domain"
 	"learningwiki/internal/sqlite"
@@ -47,6 +48,7 @@ func New(db *sqlite.Store) (*Service, error) {
 	}
 	return s, nil
 }
+
 func (s *Service) add(t Tool) error {
 	var schema jsonschema.Schema
 	if err := json.Unmarshal(t.Schema, &schema); err != nil {

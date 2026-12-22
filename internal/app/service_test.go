@@ -24,6 +24,7 @@ func setup(t *testing.T) *Service {
 	}
 	return s
 }
+
 func fixture(t *testing.T, name string) json.RawMessage {
 	t.Helper()
 	b, err := os.ReadFile("../../docs/examples/" + name + ".json")
@@ -32,6 +33,7 @@ func fixture(t *testing.T, name string) json.RawMessage {
 	}
 	return b
 }
+
 func call(t *testing.T, s *Service, name string, in any) any {
 	t.Helper()
 	raw, err := json.Marshal(in)
@@ -44,6 +46,7 @@ func call(t *testing.T, s *Service, name string, in any) any {
 	}
 	return out
 }
+
 func TestSessionTimeline(t *testing.T) {
 	s := setup(t)
 	var cs []map[string]any
@@ -100,6 +103,7 @@ func TestSessionTimeline(t *testing.T) {
 		t.Fatal(string(raw))
 	}
 }
+
 func TestAtomicWrite(t *testing.T) {
 	s := setup(t)
 	raw := fixture(t, "pod.create")

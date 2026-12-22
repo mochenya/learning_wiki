@@ -14,10 +14,12 @@ type sessionRef struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 }
+
 type thought struct {
 	Kind      string `json:"kind"`
 	Statement string `json:"statement"`
 }
+
 type sessionSummary struct {
 	sessionRef
 	Started     string    `json:"started_at,omitempty"`
@@ -38,6 +40,7 @@ func hits(text string, terms []string) int {
 	}
 	return n
 }
+
 func summaries(list []domain.Session, terms []string) []sessionSummary {
 	result := []sessionSummary{}
 	for _, s := range list {

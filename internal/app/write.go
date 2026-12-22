@@ -16,10 +16,12 @@ type sessionInput struct {
 	domain.Session
 	New []domain.Concept `json:"new_concepts"`
 }
+
 type change struct {
 	ID     string `json:"id,omitempty"`
 	Action string `json:"action"`
 }
+
 type sessionResult struct {
 	change
 	Created []string `json:"created_concepts,omitempty"`
@@ -59,6 +61,7 @@ func saveConcepts(ctx context.Context, tx *sqlite.Tx, items []domain.Concept, de
 	}
 	return next, results, nil
 }
+
 func saveSession(ctx context.Context, tx *sqlite.Tx, in sessionInput, dry bool, now string) (sessionResult, error) {
 	r := sessionResult{Preview: dry}
 	var old domain.Session
@@ -104,6 +107,7 @@ func saveSession(ctx context.Context, tx *sqlite.Tx, in sessionInput, dry bool, 
 	next.Updated = now
 	return r, tx.SaveSession(ctx, next)
 }
+
 func changedFields(before, after domain.Session) []string {
 	fields := func(s domain.Session) map[string]any {
 		raw, _ := json.Marshal(s)

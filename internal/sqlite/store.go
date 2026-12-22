@@ -128,6 +128,7 @@ func (s *Store) Transact(ctx context.Context, readOnly, dry bool, fn func(*Tx) e
 	}
 	return tx.Commit()
 }
+
 func rowsOf[T any](ctx context.Context, t *Tx, query string, args ...any) ([]T, error) {
 	rows, err := t.tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -170,7 +171,8 @@ func (t *Tx) Session(ctx context.Context, id string) (domain.Session, error) {
 	if err != nil {
 		return s, err
 	}
-	return s, json.Unmarshal(data, &s)
+	err = json.Unmarshal(data, &s)
+	return s, err
 }
 
 // SaveConcept 同步节点和父级关系，父级外键在提交时检查。
