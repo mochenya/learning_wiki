@@ -41,6 +41,14 @@ func Open(ctx context.Context, path string, init bool) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	uriPath := filepath.ToSlash(abs)
+	if volume := filepath.VolumeName(abs); volume != "" {
+		if len(volume) != 2 || volume[1] != ':' {
+			return nil, errors.New("学习库需要本地盘符路径，不支持 UNC 或设备路径")
+		}
+		// SQLite 要求盘符位于 URI 路径内，不能将 C: 解析成主机名。
+		uriPath = "/" + uriPath
+	}
 	if init {
 		if err = os.MkdirAll(filepath.Dir(abs), 0700); err != nil {
 			return nil, err
@@ -49,7 +57,7 @@ func Open(ctx context.Context, path string, init bool) (*Store, error) {
 			return nil, err
 		}
 	}
-	uri := url.URL{Scheme: "file", Path: abs}
+	uri := url.URL{Scheme: "file", Path: uriPath}
 	db, err := sql.Open("sqlite", uri.String()+"?mode=rw&_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err

@@ -10,7 +10,7 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -36,28 +36,6 @@ type Config struct {
 	} `toml:"auth" json:"auth"`
 }
 
-func expand(path, home string) string {
-	if strings.HasPrefix(path, "~/") {
-		return filepath.Join(home, path[2:])
-	}
-	return path
-}
-
-// Path 按命令行、环境变量和 XDG 默认目录的优先级定位配置。
-func Path(custom string) (string, error) {
-	if custom != "" {
-		return custom, nil
-	}
-	if p := os.Getenv("LEARNINGWIKI_CONFIG"); p != "" {
-		return p, nil
-	}
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "learningwiki", "config.toml"), nil
-}
-
 // Load 只在默认配置缺失时使用内置值，不创建配置或数据库。
 func Load(custom string) (Config, error) {
 	var c Config
@@ -65,16 +43,7 @@ func Load(custom string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return c, err
-	}
-	data := os.Getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(data) {
-		data = filepath.Join(home, ".local", "share")
-	}
 	c.Mode = "local"
-	c.Storage.Path = filepath.Join(data, "learningwiki", "learningwiki.db")
 	c.Server.Listen = "127.0.0.1:8765"
 	meta, err := toml.DecodeFile(path, &c)
 	if err != nil && (!errors.Is(err, os.ErrNotExist) || custom != "" || os.Getenv("LEARNINGWIKI_CONFIG") != "") {
@@ -84,7 +53,10 @@ func Load(custom string) (Config, error) {
 		return c, fmt.Errorf("未知配置项 %s", unknown[0])
 	}
 	for _, p := range []*string{&c.Auth.File, &c.Storage.Path, &c.Server.Cert, &c.Server.Key} {
-		*p = expand(*p, home)
+		*p, err = expand(*p)
+		if err != nil {
+			return c, err
+		}
 	}
 	if c.Auth.File != "" && c.Auth.Env != "" {
 		return c, errors.New("token_env 和 token_file 只能配置一个")
@@ -94,6 +66,12 @@ func Load(custom string) (Config, error) {
 	}
 	switch c.Mode {
 	case "local":
+		if !meta.IsDefined("storage", "path") {
+			c.Storage.Path, err = databasePath(runtime.GOOS)
+			if err != nil {
+				return c, err
+			}
+		}
 		if c.Storage.Path == "" {
 			return c, errors.New("storage.path 不能为空")
 		}
@@ -129,6 +107,9 @@ func (c Config) CheckListener() error {
 func (c Config) Token() (string, error) {
 	value := os.Getenv(c.Auth.Env)
 	if c.Auth.File != "" {
+		if runtime.GOOS == "windows" {
+			return "", errors.New("Windows 暂不支持 token_file，请使用 token_env 指定凭据环境变量")
+		}
 		f, err := os.Open(c.Auth.File)
 		if err != nil {
 			return "", err

@@ -12,7 +12,7 @@ go build -o ./bin/learningwiki ./cmd/learningwiki
 ./bin/learningwiki doctor
 ```
 
-下文假设 `learningwiki` 已加入 PATH，也可直接用 `./bin/learningwiki`。
+Windows 构建时将输出文件改为 `./bin/learningwiki.exe`。下文假设 `learningwiki` 已加入 PATH，也可直接用 `./bin/learningwiki`。
 
 ## 一次学习通常只要一次读、一次写
 
@@ -80,15 +80,17 @@ learningwiki session upsert --json < docs/examples/pod.create.json
 
 ## 配置
 
-手工配置用 TOML，输入输出用 JSON。Linux 遵守 [XDG Base Directory](https://specifications.freedesktop.org/basedir/latest/)，环境变量为空时使用表中的默认值。
+使用 TOML 配置。用 `learningwiki config path` 查看配置文件位置，`learningwiki config show` 查看生效路径。配置文件按 `--config`、`LEARNINGWIKI_CONFIG`、系统默认值的顺序选择。
 
-| 用途 | 路径 |
-|---|---|
-| 配置 | `$XDG_CONFIG_HOME/learningwiki/config.toml`，默认 `~/.config/learningwiki/config.toml` |
-| 可选凭据 | 配置目录下的 `token`，仅当前用户读写（0600） |
-| 数据 | `$XDG_DATA_HOME/learningwiki/learningwiki.db`，默认 `~/.local/share/learningwiki/learningwiki.db` |
+| 平台 | 默认配置文件 | 默认数据库 |
+|---|---|---|
+| Linux | `~/.config/learningwiki/config.toml` | `~/.local/share/learningwiki/learningwiki.db` |
+| Windows | `%APPDATA%\learningwiki\config.toml` | `%LOCALAPPDATA%\learningwiki\learningwiki.db` |
+| macOS | `~/Library/Application Support/learningwiki/config.toml` | `~/Library/Application Support/learningwiki/learningwiki.db` |
 
-程序展开开头的 `~/`。目录默认 0700。配置覆盖顺序为命令行、环境变量、指定配置文件、内置默认值。`--config` 或 `LEARNINGWIKI_CONFIG` 指定配置文件。显式指定文件缺失、未知键和非法模式均报错。`config path` 显示路径，`config show` 只显示脱敏后的有效配置。无配置默认 local，首次建库用 `learningwiki init`，已存在的库和配置不覆盖。
+Linux 支持 `XDG_CONFIG_HOME` 和 `XDG_DATA_HOME`。Windows、macOS 升级时，若新位置不存在且旧默认库非空，继续使用旧库，不自动搬迁。显式指定的 `storage.path` 优先。
+
+路径支持 `~/`，Windows 也支持 `~\`。Windows 使用本地盘符，在 TOML 中用单引号保留反斜杠，例如 `path = 'D:\个人资料\learningwiki.db'`。Windows 使用 `token_env`，Linux 和 macOS 也可用权限为 0600 的 `token_file`。
 
 ### 常驻服务器
 
@@ -117,7 +119,7 @@ https://wiki.example.com/mcp → 反向代理 → http://127.0.0.1:8765/mcp
 
 ### 个人电脑
 
-`~/.config/learningwiki/config.toml` 的远程示例为
+在本机的配置文件里选择远程模式
 
 ```toml
 mode = "remote"
