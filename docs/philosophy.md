@@ -1,6 +1,6 @@
 # 设计理念与核心要点（Philosophy）
 
-[领域原语](domain.md) · [写入 Schema](upsert-session.schema.json) · [样例](examples/README.md)
+[领域原语](domain.md) · [开发规范](conventions.md) · [Session Schema](upsert-session.schema.json) · [Concept Schema](upsert-concept.schema.json) · [样例](examples/README.md)
 
 > Learning Wiki 是一个面向持续学习的个人知识外脑，供各类 AI 助手在学习过程中按需读取与沉淀。优先面向计算机领域的深入追问场景，核心模型本身通用。本文件记录“为什么要这样设计”以及已经拍板的关键考虑点，供后续新会话无损对齐。
 

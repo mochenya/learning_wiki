@@ -1,106 +1,160 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "upsert_session",
-  "description": "一段学习主线收尾时创建或更新记录。同一主线继续追问时复用 ID，仅传变化字段。保留用户实际表达的语气和推理边界，避免把 AI 的讲解当成用户已经掌握的知识。",
+  "description": "Create a learning session or patch an existing one when a discussion segment wraps up. Check find_concepts (and get_session before patching) first; skip if no new substance.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "id": {
-      "type": "string", "minLength": 1,
-      "description": "Wiki 内部稳定 ID。首次可省略由服务端生成，更新使用已有 ID。外部会话 ID 放在 source 中。"
+      "type": "string",
+      "minLength": 1,
+      "description": "Omit to create; existing wiki ID to patch changed fields."
     },
     "title": {
-      "type": "string", "minLength": 1,
-      "description": "用 10～30 字概括具体问题、机制或取舍。避免泛称学习总结或声称已精通。",
+      "type": "string",
+      "minLength": 1,
+      "description": "Specific problem (10-30c); no mastery claims.",
       "examples": ["栈的后进先出与变量提前销毁"]
     },
     "started_at": {
-      "type": "string", "format": "date-time",
-      "description": "本次学习主线的真实起点，ISO 8601，带时区。原始日期或时区不足时省略，禁止用补录时间代替。",
+      "type": "string",
+      "format": "date-time",
+      "description": "Known start (RFC3339+tz); omit if unsure.",
       "examples": ["2026-12-11T07:35:00+08:00"]
     },
     "source": {
-      "description": "保存一个外部会话的来源及已知定位信息。未知定位符省略，禁止生成示例地址充数。",
-      "type": "object", "additionalProperties": false, "required": ["provider"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
       "properties": {
         "provider": {
-          "type": "string", "pattern": "^[a-z][a-z0-9_-]*$",
-          "description": "平台稳定小写标识，例如 chatgpt 或 codex。"
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "description": "e.g. chatgpt, codex."
         },
         "url": {
-          "type": "string", "format": "uri", "pattern": "^https?://[^/ ]+",
-          "description": "原始会话的已知 HTTP(S) 地址，用于本人回查。"
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://[^/ ]+",
+          "description": "Known chat URL; omit if unknown."
         },
         "session_id": {
-          "type": "string", "minLength": 1,
-          "description": "外部平台给出的会话标识，按原值保留。"
+          "type": "string",
+          "minLength": 1,
+          "description": "External thread ID."
         }
       }
     },
     "recap": {
-      "type": "string", "minLength": 1,
-      "description": "一两句概述学习起点、关键互动与落点，建议 40～100 字。避免评价能力或复述长篇教程。"
+      "type": "string",
+      "minLength": 1,
+      "description": "1-2 sentences (40-100c): start, turn, landing."
     },
     "ai_covered_range": {
-      "type": "array", "items": {"type": "string", "minLength": 1},
-      "description": "按顺序列出 AI 实质展开的知识，每项一个短语，通常 3～6 项。略去顺带提及与重复解释。更新时整组替换。"
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "3-6 ordered topics AI covered; replaces list."
     },
     "user_focus_range": {
-      "type": "array", "items": {"type": "string", "minLength": 1},
-      "description": "从用户追问、复述和纠偏归纳实际关注的局部问题。每项可独立理解，通常 1～4 项。更新时整组替换。"
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "1-4 user focus points; replaces list."
     },
     "user_expressions": {
-      "type": "array", "items": {"$ref": "#/$defs/UserExpression"},
-      "description": "保留能体现用户思考的关键表达。每条选择一个主要行为，普通请求可跳过，没有证据时传空数组。按 ID 合并。"
+      "type": "array",
+      "items": { "$ref": "#/$defs/UserExpression" },
+      "description": "Key user thoughts ([] if none); append-only by ID."
     },
     "doubts": {
-      "type": "array", "items": {"$ref": "#/$defs/DoubtItem"},
-      "description": "只记录有依据的困惑、理解偏差或未获回应的核心问题。通常 0～3 条，允许空数组。按 ID 更新。"
+      "type": "array",
+      "items": { "$ref": "#/$defs/DoubtItem" },
+      "description": "0-3 evidenced doubts ([] if none); merges by ID."
     },
     "concepts": {
-      "type": "array", "items": {"$ref": "#/$defs/ConceptLink"},
-      "description": "优先复用用户实际讨论或运用的专题，通常 1～4 项。不要为 AI 顺带展开的知识建立关联。按 ID 合并。"
+      "type": "array",
+      "items": { "$ref": "#/$defs/ConceptLink" },
+      "description": "1-4 core concepts; merges by ID."
     }
   },
-  "anyOf": [
-    {"required": ["title", "source", "recap", "ai_covered_range", "user_focus_range", "user_expressions", "doubts", "concepts"]},
-    {"required": ["id"], "minProperties": 2}
-  ],
   "$defs": {
     "UserExpression": {
-      "type": "object", "additionalProperties": false, "required": ["id", "kind", "statement"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "statement"],
       "properties": {
-        "id": {"type": "string", "minLength": 1, "description": "Session 内稳定表达 ID，供 ref 引用，例如 e1。"},
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Local ID, e.g. e1."
+        },
         "kind": {
           "type": "string",
-          "enum": ["self_report", "restatement", "reasoning", "prediction", "challenge", "application", "revision"],
-          "description": "只选主要行为。self_report 自我陈述，restatement 复述，reasoning 推理，prediction 预测，challenge 质疑，application 应用，revision 明确修正。类型不表示掌握等级。"
+          "enum": [
+            "self_report",
+            "restatement",
+            "reasoning",
+            "prediction",
+            "challenge",
+            "application",
+            "revision"
+          ],
+          "description": "Observed behavior (not mastery); challenge=questions AI, revision=updates own view."
         },
         "statement": {
-          "type": "string", "minLength": 1,
-          "description": "第一人称整理用户表达，建议 20～100 字。补全指代和必要上下文，保留原判断、理由、错误与不确定性。不能将 AI 后续解释写成用户认识。",
+          "type": "string",
+          "minLength": 1,
+          "description": "1st-person cleaned thought (20-100c): resolve pronouns, keep uncertainty/errors, not AI's answer.",
           "examples": ["我认为 get_user 从 Vec<User> 中按 id 取得只读引用，所以不需要复制整个 User。"]
         }
       }
     },
     "DoubtItem": {
-      "type": "object", "additionalProperties": false, "required": ["id", "point", "status"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "point", "status"],
       "properties": {
-        "id": {"type": "string", "minLength": 1, "description": "本场疑惑的稳定 ID，例如 d1。同一问题有新进展时复用。"},
-        "point": {"type": "string", "minLength": 1, "description": "一个独立可读的具体问题，保留关键条件，建议 15～50 字。不要重复推理过程。"},
-        "status": {
-          "type": "string", "enum": ["unresolved", "partial", "resolved", "unknown"],
-          "description": "unresolved 仍困惑或未获回应，partial 用户说明已懂部分和剩余问题，resolved 用户确认或直接展示解答，unknown 已获回答但用户反馈不足。"
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Local ID, e.g. d1; reuse on update."
         },
-        "ref": {"type": "string", "minLength": 1, "description": "对应本场已有的表达 ID，缺少直接依据时省略。"},
-        "resolution": {"type": "string", "minLength": 1, "description": "一句话概括解释、进展或剩余疑问，尽量 50 字内。注明谁做了什么，避免宣称用户已吸收 AI 的纠正。"}
+        "point": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Standalone question (15-50c) with key condition."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unresolved", "partial", "resolved", "unknown"],
+          "description": "resolved=user confirmed/shown; unknown=AI answered, no user feedback yet."
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Backing expression ID, e.g. e3."
+        },
+        "resolution": {
+          "type": "string",
+          "minLength": 1,
+          "description": "<=50c progress; name actor (e.g. 'AI explained...')."
+        }
       }
     },
     "ConceptLink": {
-      "type": "object", "additionalProperties": false, "required": ["id"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
       "properties": {
-        "id": {"type": "string", "minLength": 1, "description": "目标 Concept ID，先按名称和别名匹配。"},
-        "note": {"type": "string", "minLength": 1, "description": "10～30 字概括本次切入角度，供反向时间线展示。"}
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Existing concept ID (from find_concepts/upsert_concept)."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "10-30c session angle."
+        }
       }
     }
   }

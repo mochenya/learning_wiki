@@ -1,6 +1,6 @@
 # 样例与验收夹具（Examples）
 
-[设计理念](../philosophy.md) · [领域原语](../domain.md) · [写入 Schema](../upsert-session.schema.json)
+[设计理念](../philosophy.md) · [领域原语](../domain.md) · [开发规范](../conventions.md) · [Session Schema](../upsert-session.schema.json) · [Concept Schema](../upsert-concept.schema.json)
 
 本目录的 JSON 同时作为语义示范与后续最小验收测试夹具。其中时间（部分缺省秒位或省略）、Wiki ID 与 Codex 数据为演示/模拟值；字段约束以 [upsert-session.schema.json](../upsert-session.schema.json) 为准。
 

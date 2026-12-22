@@ -1,6 +1,6 @@
 # 领域原语与建模规范（Domain）
 
-[设计理念](philosophy.md) · [写入 Schema](upsert-session.schema.json) · [样例](examples/README.md)
+[设计理念](philosophy.md) · [开发规范](conventions.md) · [Session Schema](upsert-session.schema.json) · [Concept Schema](upsert-concept.schema.json) · [样例](examples/README.md)
 
 ## 核心原语：2 种节点 + 2 种边
 
@@ -35,18 +35,18 @@ Schema 之外的核心领域约定：
 
 ### Concept
 
-参考 [concepts.json](examples/concepts.json)。专题正文可随跨会话积累与更可靠资料持续修订，与保留历史经历的 Session 互补。
+写入字段与约束以 [upsert-concept.schema.json](upsert-concept.schema.json) 为唯一真源，参考 [concepts.json](examples/concepts.json)。专题正文可随跨会话积累与更可靠资料持续修订，与保留历史经历的 Session 互补。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `id` | string | 稳定引用标识，改名时不变 |
+| `id` | string | 稳定可读 slug，改名时不变 |
 | `title` | string | 可读名称 |
-| `level` | `domain` \| `topic` | 区分一级领域与专题 |
+| `level` | `domain` \| `topic` | `domain` 为顶层大领域（`parent_ids` 必空）；`topic` 为下属专题（`parent_ids` 至少 1 个） |
 | `aliases` | string[] | 同义名与常用英文，用于检索和防重 |
-| `parent_ids` | string[] | 指向父级 Concept，根领域为空 |
+| `parent_ids` | string[] | 指向父级 Concept，动态计算层级（不存死数字 depth） |
 | `summary` | string? | 一句话界定范围 |
 | `body` | string? | Markdown 正文；跨会话出现有价值的综合时再写，重要结论附依据 |
-| `updated_at` | datetime | 概念正文或元数据最近修订时间（新增反链通过查询体现） |
+| `created_at`、`updated_at` | datetime | 服务端维护的创建与最近修订时间（新增反链通过查询体现） |
 
 ### 派生视图（非底层实体，按需查询计算）
 

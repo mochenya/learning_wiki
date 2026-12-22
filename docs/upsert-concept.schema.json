@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "upsert_concept",
+  "description": "Create or patch concepts (supports batching a new domain and its child topics together). Check find_concepts first to avoid duplicates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["concepts"],
+  "properties": {
+    "concepts": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/UpsertConceptItem" }
+    }
+  },
+  "$defs": {
+    "UpsertConceptItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Stable kebab-case slug, e.g. rust-ownership."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "level": {
+          "type": "string",
+          "enum": ["domain", "topic"],
+          "description": "domain=root; topic=sub-concept."
+        },
+        "aliases": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Dedup synonyms; replaces list."
+        },
+        "parent_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Parent concept IDs (DAG); replaces list."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "1-sentence scope."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Durable cross-session synthesis; omit if none."
+        }
+      }
+    }
+  }
+}
