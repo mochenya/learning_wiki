@@ -43,3 +43,19 @@ internal/
 1. 整理 [CHANGELOG](../CHANGELOG.md) 的未发布条目，补版本和日期，注明不兼容改动、备份与迁移要求。提交后执行 `make check`。
 2. 确认工作区干净，在目标提交上创建附注标签，例如 `git tag -a v0.1.0 -m "Release v0.1.0"`。每个发布提交只用一个版本标签，候选版可用 `v0.1.0-rc.1`。已发布标签不得移动。
 3. 运行 `make dist`，核对 `dist/` 下带版本和平台的二进制的 `version --verbose` 输出。该命令仅构建当前目标平台，不推送标签或上传产物。
+
+### GitHub Actions 与跨平台构建
+
+[CI 工作流](../.github/workflows/ci.yml) 使用最新稳定版 Go，模块最低版本仍由 `go.mod` 声明。推送到 `main` 或向其提交 PR 时，在 Ubuntu 上依次执行 `make check`、`make build` 和 `./bin/learningwiki version --verbose`。
+
+推送以 `v` 和数字开头的标签也会执行相同检查。通过后，[打包脚本](../scripts/package.sh) 对每个目标设置 `GOOS` 和 `GOARCH`，复用 `make dist` 校验版本并交叉编译。标签格式不合法或与当前构建版本不符时，打包失败。只在本地创建标签不会触发 CI。
+
+| 系统 | 架构 | 压缩包内的程序 |
+|---|---|---|
+| Linux | amd64、arm64 | `tar.gz` 中的 `learningwiki` |
+| macOS（darwin） | amd64、arm64 | `tar.gz` 中的 `learningwiki` |
+| Windows | amd64、arm64 | `zip` 中的 `learningwiki.exe` |
+
+在 GitHub Actions 对应运行的 Artifacts 区下载 `learningwiki-<标签>`，解压后可在 Linux 上运行 `sha256sum -c checksums.txt` 校验六个压缩包。CI 仅上传构建产物，不创建 GitHub Release。交叉编译只检查能否构建，各平台运行行为仍需在对应平台验证。
+
+在干净的标签提交上，本地可用 `bash scripts/package.sh v0.1.0` 复现打包（替换成实际标签）。需要 Bash、GNU Make、Git、Go、tar、zip 和 sha256sum。输出到 `dist/packages/`，再次打包前先移走该目录。

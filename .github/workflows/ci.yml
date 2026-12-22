@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # 构建脚本用 git describe 从历史标签推导开发版本。
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Vet and test
+        run: make check
+
+      - name: Build
+        run: make build
+
+      - name: Check binary
+        run: ./bin/learningwiki version --verbose
+
+      - name: Package Linux, macOS and Windows
+        if: github.ref_type == 'tag'
+        run: bash scripts/package.sh "$GITHUB_REF_NAME"
+
+      - name: Upload packages and checksums
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: learningwiki-${{ github.ref_name }}
+          path: dist/packages/
+          if-no-files-found: error
+          compression-level: 0
