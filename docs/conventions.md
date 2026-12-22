@@ -26,7 +26,7 @@ internal/
 
 ## 编码与提交
 
-- 遵循 [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) 和 [Go Doc Comments](https://go.dev/doc/comment)。导出契约用简洁中文说明用途，内部只在容易误解处解释原因，如合并语义、事务所有权和失败状态。改行为时同步改注释，避免逐行翻译代码。
+- 遵循 [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) 和 [Go Doc Comments](https://go.dev/doc/comment)。命名和代码已能表达的内容不写注释。仅用简洁中文说明不易看出的约束、取舍或失败后果，行为变化时同步更新。
 - 传递请求上下文，及时释放资源，保留可判断的错误原因。日志只写 stderr，不泄露凭据和学习正文。
 - 按风险测试。领域规则用表驱动测试，存储用临时库验证回滚、补丁和检索，入口用同一批夹具对比 CLI、stdio、HTTP。涉及共享状态再跑竞争检测，禁止在个人库做写入测试。
 - 提交前格式化改动文件，执行 `go vet ./...`、`go test ./...`。按独立变更使用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/)，例如 `feat(session): 支持联合创建概念`、`fix(search): 补齐中文短词匹配`。
