@@ -1,0 +1,22 @@
+{
+  "title": "为什么 Kubernetes 需要 Pod",
+  "source": {"provider": "codex", "session_id": "example-pod-thread"},
+  "recap": "从单容器部署追问 Pod 存在的意义，讨论多个容器共享网络和存储的场景。用户仍在比较直接管理容器与管理 Pod 的差别。",
+  "ai_covered_range": ["容器与 Pod 的关系", "Pod 内共享网络", "共享存储卷", "Sidecar 模式"],
+  "user_focus_range": ["为什么不能直接管理容器", "什么时候需要把多个容器放在一起"],
+  "user_expressions": [
+    {
+      "id": "e1",
+      "kind": "reasoning",
+      "statement": "我认为如果一个 Pod 里面只有一个容器，直接管理容器似乎也能满足需求。"
+    }
+  ],
+  "doubts": [],
+  "new_concepts": [
+    {"id": "kubernetes-pod", "title": "Pod 与容器组织方式", "level": "topic", "parent_ids": ["kubernetes"]},
+    {"id": "kubernetes", "title": "Kubernetes", "level": "domain"}
+  ],
+  "concepts": [
+    {"id": "kubernetes-pod", "note": "从容器管理粒度理解 Pod"}
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Learning Wiki"
+  short_description: "按当前学习问题找回历史思考与疑惑，在讨论收尾时记录或续写学习经历"
+  default_prompt: "使用 $learningwiki 找回我上次讨论 Rust 字段借用时的判断和疑惑，沿着当时的问题继续讲。"

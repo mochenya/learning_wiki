@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "upsert_session",
-  "description": "Create a learning session or patch an existing one when a discussion segment wraps up. Check find_concepts (and get_session before patching) first; skip if no new substance.",
+  "description": "Record a learning segment or patch after get_session. Reuse known concepts, declare missing ones inline. Skip empty updates.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -69,6 +69,11 @@
       "type": "array",
       "items": { "$ref": "#/$defs/DoubtItem" },
       "description": "0-3 evidenced doubts ([] if none); merges by ID."
+    },
+    "new_concepts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/NewConcept" },
+      "description": "Declare missing concepts, including parents. No edits or implicit links."
     },
     "concepts": {
       "type": "array",
@@ -140,6 +145,40 @@
         }
       }
     },
+    "NewConcept": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "level"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Stable kebab-case slug, e.g. rust-ownership."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "level": {
+          "type": "string",
+          "enum": ["domain", "topic"],
+          "description": "domain=root; topic=sub-concept."
+        },
+        "aliases": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "parent_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "1-sentence scope."
+        }
+      }
+    },
     "ConceptLink": {
       "type": "object",
       "additionalProperties": false,
@@ -148,7 +187,7 @@
         "id": {
           "type": "string",
           "minLength": 1,
-          "description": "Existing concept ID (from find_concepts/upsert_concept)."
+          "description": "Concept ID from get_context, find_concepts or new_concepts."
         },
         "note": {
           "type": "string",

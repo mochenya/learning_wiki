@@ -1,17 +1,61 @@
 {
-  "session_id": "s-rust-01",
-  "source": {"provider": "chatgpt"},
-  "focus": "借用检查能否精确到结构体字段",
-  "expression": {
-    "id": "e3",
-    "kind": "prediction",
-    "statement": "我还没学到结构体，推测借用 user.name 后不能修改 user.age，因为后面还要打印 name，我觉得修改 age 也会涉及整个 user。"
-  },
-  "doubt": {
-    "id": "d2",
-    "point": "借用 user.name 会限制修改 user.age 吗？",
-    "status": "unknown",
-    "ref": "e3",
-    "resolution": "AI 指出此例中不同字段可以分别借用。"
-  }
+  "concepts": [
+    {
+      "id": "rust",
+      "title": "Rust",
+      "level": "domain",
+      "parent_ids": []
+    },
+    {
+      "id": "computer-systems",
+      "title": "计算机系统",
+      "level": "domain",
+      "parent_ids": []
+    },
+    {
+      "id": "rust-ownership-borrowing",
+      "title": "Rust 所有权与借用",
+      "level": "topic",
+      "parent_ids": [
+        "rust"
+      ]
+    },
+    {
+      "id": "rust-memory-layout",
+      "title": "Rust 内存布局",
+      "level": "topic",
+      "parent_ids": [
+        "rust",
+        "computer-systems"
+      ]
+    }
+  ],
+  "concepts_truncated": true,
+  "sessions": [
+    {
+      "id": "s-rust-01",
+      "title": "所有权规则与结构体借用冲突",
+      "started_at": "2026-12-11T07:35:00+08:00",
+      "ai_covered_range": [
+        "所有权与资源管理",
+        "Move、Borrow 与 Lifetime",
+        "Vec 元素的引用返回",
+        "结构体字段的借用检查",
+        "String 的内存布局"
+      ],
+      "user_focus_range": [
+        "为什么简单的所有权规则在实际编程中难以运用",
+        "怎样判断共享借用和可变借用是否冲突",
+        "借用检查能否精确到结构体字段"
+      ],
+      "user_expressions": [
+        {
+          "kind": "prediction",
+          "statement": "我还没学到结构体，推测借用 user.name 后不能修改 user.age，因为后面还要打印 name，我觉得修改 age 也会涉及整个 user。"
+        }
+      ],
+      "open_doubts": 0
+    }
+  ],
+  "source_sessions": []
 }
