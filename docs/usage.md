@@ -4,15 +4,26 @@
 
 ## 本地开始
 
-在仓库根目录用 Go 1.26 或更高版本构建。首次运行 `init` 会创建配置和空库，已有配置为 remote 时无需初始化。
+在仓库根目录用 Go 1.26 或更高版本构建。推荐使用 GNU Make 和 POSIX shell，安装了 Git 时会自动写入版本信息。首次运行 `init` 会创建配置和空库，已有配置为 remote 时无需初始化。
 
 ```bash
-go build -o ./bin/learningwiki ./cmd/learningwiki
+make build
+./bin/learningwiki version --verbose
 ./bin/learningwiki init
 ./bin/learningwiki doctor
 ```
 
-Windows 构建时将输出文件改为 `./bin/learningwiki.exe`。下文假设 `learningwiki` 已加入 PATH，也可直接用 `./bin/learningwiki`。
+没有 Make 时可运行 `go build -o ./bin/learningwiki ./cmd/learningwiki`，Windows 输出文件用 `./bin/learningwiki.exe`。直接构建的版本为 `dev`，提交显示为 `unknown`。
+
+`make install` 会编译并覆盖安装到 `~/.local/bin`，可用 `make install BINDIR=/path/to/bin` 指定目录。下文假设该目录已加入 PATH，也可直接用 `./bin/learningwiki`。
+
+| 命令 | 输出 |
+|---|---|
+| `learningwiki --version` | 程序名和版本 |
+| `learningwiki version` | 仅版本，加 `--json` 返回 JSON 字符串 |
+| `learningwiki version --verbose` | 版本、提交、Go 版本和目标平台，加 `--json` 返回含 `version`、`commit`、`go_version`、`os`、`arch` 的对象 |
+
+版本查询无需配置或数据库。版本末尾的 `-dirty` 表示构建时工作区有未提交的变化。详见[构建与发布规范](conventions.md#构建与发布)。
 
 ## 一次学习通常只要一次读、一次写
 

@@ -13,16 +13,14 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"learningwiki/internal/app"
+	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
 	"learningwiki/internal/domain"
 )
 
-// Version 标识当前二进制与 MCP 实现。
-const Version = "0.1.0-dev"
-
 // Server 注册共享业务工具，管理命令仅在本地 CLI 可用。
 func Server(service *app.Service) *mcp.Server {
-	server := mcp.NewServer(&mcp.Implementation{Name: "learningwiki", Version: Version}, &mcp.ServerOptions{Instructions: "Call get_context once per learning topic. Preserve the user's original reasoning. Preview before saving. Read full sessions before patching."})
+	server := mcp.NewServer(&mcp.Implementation{Name: "learningwiki", Version: buildinfo.Version}, &mcp.ServerOptions{Instructions: "Call get_context once per learning topic. Preserve the user's original reasoning. Preview before saving. Read full sessions before patching."})
 	for _, tool := range service.Tools() {
 		server.AddTool(&mcp.Tool{Name: tool.Name, Description: tool.Description, InputSchema: tool.Schema,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !tool.Write, IdempotentHint: tool.Name != "upsert_session", OpenWorldHint: new(false), DestructiveHint: new(tool.Write)}},

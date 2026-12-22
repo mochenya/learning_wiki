@@ -27,7 +27,7 @@ var commands = []struct{ group, use, action, flags, help string }{
 	{"", "init", "init", "", "初始化本地库"},
 	{"", "doctor", "doctor", "", "检查数据库或远程连接"},
 	{"", "backup <path>", "backup", "", "备份到新文件"},
-	{"", "version", "version", "", "查看版本"},
+	{"", "version", "version", "verbose", "查看版本"},
 	{"config", "path", "path", "", "查看配置路径"},
 	{"config", "show", "show", "", "显示当前配置"},
 	{"auth", "generate", "generate", "", "生成新凭据，不修改配置"},

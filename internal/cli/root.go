@@ -9,12 +9,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
 	"learningwiki/internal/app"
+	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
 	"learningwiki/internal/domain"
 	"learningwiki/internal/sqlite"
@@ -36,6 +38,8 @@ type options struct {
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	var opts options
 	root := &cobra.Command{Use: "learningwiki", Short: "检索、记录和回顾个人学习经历", SilenceErrors: true, SilenceUsage: true}
+	root.Version = buildinfo.Version
+	root.SetVersionTemplate("{{.Name}} {{.Version}}\n")
 	root.SetArgs(args)
 	root.SetIn(stdin)
 	root.SetOut(stdout)
@@ -55,6 +59,8 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		cmd.RunE = func(cmd *cobra.Command, args []string) error { return opts.execute(cmd, args, def.action) }
 		for _, f := range strings.Fields(def.flags) {
 			switch f {
+			case "verbose":
+				cmd.Flags().Bool(f, false, "显示提交、Go 版本和目标平台")
 			case "dry-run":
 				cmd.Flags().Bool(f, false, "仅预览，不提交")
 			case "limit":
@@ -87,7 +93,18 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 	show := func(v any) error { return display(cmd.OutOrStdout(), action, v, o.json) }
 	switch action {
 	case "version":
-		return show(transport.Version)
+		verbose, _ := cmd.Flags().GetBool("verbose")
+		if !verbose {
+			return show(buildinfo.Version)
+		}
+		if o.json {
+			return show(map[string]string{
+				"version": buildinfo.Version, "commit": buildinfo.Commit,
+				"go_version": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH,
+			})
+		}
+		return show(fmt.Sprintf("Learning Wiki %s\nCommit: %s\nGo: %s\nPlatform: %s/%s",
+			buildinfo.Version, buildinfo.Commit, runtime.Version(), runtime.GOOS, runtime.GOARCH))
 	case "generate":
 		return show(config.Generate())
 	case "path":

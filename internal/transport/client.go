@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
 	"learningwiki/internal/domain"
 )
@@ -31,7 +32,7 @@ func Connect(ctx context.Context, c config.Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "learningwiki-cli", Version: Version}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "learningwiki-cli", Version: buildinfo.Version}, nil)
 	httpClient := &http.Client{Timeout: 30 * time.Second, Transport: bearer(token), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: c.Remote.URL, HTTPClient: httpClient}, nil)
 	if err != nil {
