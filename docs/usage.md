@@ -167,9 +167,41 @@ https://wiki.example.com/mcp → 反向代理 → http://127.0.0.1:8765/mcp
 ```
 
 - 代理终止 TLS，限制外部 Host、请求大小和频率，保留 Authorization 和 Origin，回源 Host 设为实际回环地址。后端端口只允许本机访问。不要无条件信任转发头或关闭回环地址保护。
-- 直连公网时显式设置 `server.listen`、`server.tls_cert_file` 和 `server.tls_key_file`，仅提供 HTTPS。V1 非回环监听缺 TLS 拒绝启动。反代与服务部署在同一主机。
-- HTTP 即使监听回环也校验每个请求，包括工具发现。凭据缺失则拒绝启动。校验请求 `Authorization: Bearer <token>` 时使用恒定时间比较。校验 Host 和已提供的 Origin，默认拒绝未获允许的跨源请求，禁止用通配来源放行。无 Origin 的原生客户端仍需鉴权。详见 [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) 和 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html)。
-- 单 Token 可读写全库，泄露时生成新值，替换服务凭据并重启，随后更新每个客户端。静态 Token 仅面向可预配凭据的客户端，V1 不实现 [MCP OAuth 授权发现](https://modelcontextprotocol.io/specification/latest/basic/authorization)。
+- 直连公网时显式设置 `server.listen`、`server.tls_cert_file` 和 `server.tls_key_file`，仅提供 HTTPS。非回环监听缺 TLS 拒绝启动。反代与服务部署在同一主机。
+- HTTP 即使监听回环也校验每个请求，包括工具发现。未启用 OAuth 时缺少静态凭据拒绝启动。静态 Token 校验使用恒定时间比较。校验 Host 和已提供的 Origin，默认拒绝未获允许的跨源请求（配置 `server.public_url` 时同时允许该外部同源 Origin），禁止用通配来源放行。无 Origin 的原生客户端仍需鉴权。详见 [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) 和 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html)。
+- 单 Token 可读写全库，泄露时生成新值，替换服务凭据并重启，随后更新每个客户端。静态 Token 面向远程 CLI、Codex 等可预配凭据的客户端。
+
+### 适配 ChatGPT / Gemini 网页版（OAuth 2.1 资源服务器）
+
+网页版 MCP 客户端通常仅支持 OAuth 2.1，不支持手填静态 Token。`learningwiki` 可作为标准 **OAuth Resource Server（RS）**，将登录与发证交给外部 IdP（Authorization Server，如 Auth0、Logto、Authentik、Keycloak 等），同时可选保留静态 Token 给远程 CLI / Codex 使用（双轨并存）：
+
+```toml
+mode = "local"
+
+[server]
+listen = "127.0.0.1:8765"
+# 启用 OAuth 时必填：对外暴露的规范 HTTPS 地址，用于 RFC 9728 发现与 JWT aud 校验
+public_url = "https://wiki.example.com/mcp"
+
+[auth]
+# 可选：继续为远程 CLI 和 Codex 提供静态 Token；若删掉且未设 LEARNINGWIKI_TOKEN 则为纯 OAuth 模式
+token_env = "LEARNINGWIKI_TOKEN"
+
+[auth.oauth]
+enabled = true
+issuer = "https://your-tenant.auth.example.com/"
+# 可选：留空时启动自动通过 issuer 的 RFC 8414 / OIDC 元数据发现 jwks_uri
+jwks_url = ""
+# 必填：允许访问本知识库的个人账号 sub 白名单（单人系统核心防线）
+allowed_subjects = ["auth0|65f1a2b3c4d5..."]
+# 可选：限制 JWT 必须包含的 scope，留空则不限制
+required_scopes = ["wiki"]
+```
+
+接入要点：
+- **外部 IdP 配置**：创建一个代表本服务的 API / Resource，Identifier 设为 `server.public_url`（确保签发带 `aud` 的 JWT 而非不透明串）；为 ChatGPT 开启 **RFC 7591 动态客户端注册（DCR）** 与 **RFC 8707 `resource` 参数兼容**；允许发放 Refresh Token；**关闭公开注册**并记下个人账号的 `sub` 填入 `allowed_subjects`。若 Gemini 连接器需要预注册静态客户端，在同一 IdP 中新建应用并放行其回调地址即可。
+- **反向代理路径**：除 `/mcp` 外，必须同时把 `/.well-known/oauth-protected-resource`（含 `/mcp` 后缀）转发给 `learningwiki`，该发现端点按 [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html) 公开响应并自带 CORS 头，不应拦截。
+- **校验行为**：`learningwiki` 只接受非对称算法（RS*/PS*/ES*/EdDSA）签名的 JWT，严格校验 JWKS 签名、`iss`、`exp`、`aud`（匹配 `public_url`）、`sub` 白名单与 `required_scopes`。远程 CLI 暂仅支持静态 Token，不在 `remote` 模式启用 OAuth。
 
 ### 个人电脑
 

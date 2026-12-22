@@ -73,7 +73,7 @@
 | `EXPRESSION_CONFLICT`、`CONCEPT_CONFLICT`、`CONCEPT_CYCLE` | 读取已有定义，保留旧判断，处理同名异义或修正父级 |
 | `INTERNAL_ERROR` | 不暴露 SQL、路径或凭据。先核对写入结果 |
 
-MCP 将业务失败作为 `isError: true` 的工具结果，附可读修复提示。协议错误沿用 JSON-RPC。HTTP 缺失或错误凭据返回 401 和 `WWW-Authenticate: Bearer`，拒绝的 Host 或 Origin 返回 403。CLI 成功退出 0，失败非零，`--json` 成功结果写 stdout，错误对象写 stderr。日志不得污染机器输出。
+MCP 将业务失败作为 `isError: true` 的工具结果，附可读修复提示。协议错误沿用 JSON-RPC。HTTP 缺失或错误凭据返回 401 和 `WWW-Authenticate: Bearer`（启用 OAuth 资源服务器模式时附带 `resource_metadata` 并公开 `/.well-known/oauth-protected-resource` 及 `/mcp` 后缀元数据），权限 scope 不足或拒绝的 Host/Origin 返回 403。CLI 成功退出 0，失败非零，`--json` 成功结果写 stdout，错误对象写 stderr。日志不得污染机器输出。
 
 ## CLI 专有交互
 

@@ -3,6 +3,12 @@
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，版本规则见[开发规范](docs/conventions.md#构建与发布)。
 
 ## [Unreleased]
+## [0.1.2] - 2026-12-22
+
+### 新增
+
+- HTTP MCP 支持作为 OAuth 2.1 资源服务器（RS）接入外部 IdP（适配 ChatGPT / Gemini 网页版）：提供 RFC 9728 元数据发现端点、JWKS 非对称 JWT 验签、`aud` 资源绑定校验与单人 `allowed_subjects` 白名单，并兼容静态 Token 双轨鉴权。
+
 ## [0.1.1] - 2026-12-22
 
 ### 新增

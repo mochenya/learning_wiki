@@ -1,0 +1,195 @@
+package transport
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/MicahParks/keyfunc/v3"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
+	"golang.org/x/time/rate"
+
+	"learningwiki/internal/config"
+)
+
+const oauthClockSkew = 30 * time.Second
+
+// 只允许非对称签名算法，拒绝 none 与对称算法混淆。
+var allowedJWTMethods = []string{
+	"RS256", "RS384", "RS512",
+	"PS256", "PS384", "PS512",
+	"ES256", "ES384", "ES512",
+	"EdDSA",
+}
+
+// HTTPOptions 定义 HTTP MCP 入口的鉴权和对外规范地址配置。
+type HTTPOptions struct {
+	StaticToken string
+	PublicURL   string
+	OAuth       config.OAuthConfig
+	// HTTPClient 仅用于授权服务器元数据发现与 JWKS 拉取，留空时使用默认超时客户端。
+	HTTPClient *http.Client
+}
+
+type jwtVerifier struct {
+	issuer          string
+	resource        string
+	allowedSubjects map[string]struct{}
+	kf              keyfunc.Keyfunc
+}
+
+func newJWTVerifier(ctx context.Context, publicURL string, oauthCfg config.OAuthConfig, client *http.Client) (*jwtVerifier, error) {
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	jwksURL := oauthCfg.JWKSURL
+	if jwksURL == "" {
+		meta, err := auth.GetAuthServerMetadata(ctx, oauthCfg.Issuer, client)
+		if err != nil {
+			return nil, fmt.Errorf("获取 OAuth 授权服务器元数据失败: %w", err)
+		}
+		if meta == nil || strings.TrimSpace(meta.JWKSURI) == "" {
+			return nil, errors.New("无法从授权服务器元数据发现 jwks_uri，请显式配置 auth.oauth.jwks_url")
+		}
+		if meta.Issuer != "" && meta.Issuer != oauthCfg.Issuer {
+			return nil, fmt.Errorf("授权服务器元数据 issuer (%s) 与配置 (%s) 不一致", meta.Issuer, oauthCfg.Issuer)
+		}
+		if err := validateJWKSURL(meta.JWKSURI); err != nil {
+			return nil, fmt.Errorf("授权服务器返回的 jwks_uri 无效: %w", err)
+		}
+		jwksURL = meta.JWKSURI
+	}
+	kf, err := keyfunc.NewDefaultOverrideCtx(ctx, []string{jwksURL}, keyfunc.Override{
+		Client:            client,
+		HTTPTimeout:       10 * time.Second,
+		RefreshInterval:   time.Hour,
+		RefreshUnknownKID: rate.NewLimiter(rate.Every(5*time.Second), 2),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("初始化 OAuth JWKS 失败: %w", err)
+	}
+	subjects := make(map[string]struct{}, len(oauthCfg.AllowedSubjects))
+	for _, sub := range oauthCfg.AllowedSubjects {
+		subjects[sub] = struct{}{}
+	}
+	return &jwtVerifier{
+		issuer:          oauthCfg.Issuer,
+		resource:        publicURL,
+		allowedSubjects: subjects,
+		kf:              kf,
+	}, nil
+}
+
+func (v *jwtVerifier) Verify(ctx context.Context, raw string) (*auth.TokenInfo, error) {
+	if strings.Count(raw, ".") != 2 {
+		return nil, auth.ErrInvalidToken
+	}
+	claims := jwt.MapClaims{}
+	token, err := jwt.ParseWithClaims(raw, claims, v.kf.KeyfuncCtx(ctx),
+		jwt.WithValidMethods(allowedJWTMethods),
+		jwt.WithIssuer(v.issuer),
+		jwt.WithExpirationRequired(),
+		jwt.WithLeeway(oauthClockSkew),
+	)
+	if err != nil || !token.Valid {
+		return nil, auth.ErrInvalidToken
+	}
+	aud, err := claims.GetAudience()
+	if err != nil || !oauthex.MatchesResource(aud, v.resource) {
+		return nil, auth.ErrInvalidToken
+	}
+	sub, err := claims.GetSubject()
+	if err != nil {
+		return nil, auth.ErrInvalidToken
+	}
+	if _, ok := v.allowedSubjects[sub]; !ok {
+		return nil, auth.ErrInvalidToken
+	}
+	exp, err := claims.GetExpirationTime()
+	if err != nil || exp == nil {
+		return nil, auth.ErrInvalidToken
+	}
+	return &auth.TokenInfo{
+		UserID:     sub,
+		Scopes:     extractScopes(claims),
+		Expiration: exp.Time,
+	}, nil
+}
+
+func newDualVerifier(staticToken string, requiredScopes []string, jwtv *jwtVerifier) auth.TokenVerifier {
+	scopesCopy := slices.Clone(requiredScopes)
+	return func(ctx context.Context, raw string, _ *http.Request) (*auth.TokenInfo, error) {
+		if staticToken != "" && subtle.ConstantTimeCompare([]byte(raw), []byte(staticToken)) == 1 {
+			// RequireBearerToken 要求 TokenInfo 携带过期时间；此处仅给已通过静态校验的本地/远程 CLI 凭据短窗口，
+			// 不开启全局 AllowMissingExpiration，以免放宽对 OAuth JWT exp 的强制校验。
+			return &auth.TokenInfo{
+				UserID:     "static-token",
+				Scopes:     scopesCopy,
+				Expiration: time.Now().Add(time.Minute),
+			}, nil
+		}
+		if jwtv == nil {
+			return nil, auth.ErrInvalidToken
+		}
+		return jwtv.Verify(ctx, raw)
+	}
+}
+
+func extractScopes(claims jwt.MapClaims) []string {
+	var out []string
+	add := func(s string) {
+		for _, part := range strings.Fields(s) {
+			if !slices.Contains(out, part) {
+				out = append(out, part)
+			}
+		}
+	}
+	if v, ok := claims["scope"].(string); ok {
+		add(v)
+	}
+	switch v := claims["scp"].(type) {
+	case string:
+		add(v)
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				add(s)
+			}
+		}
+	}
+	return out
+}
+
+func protectedResourceMetadataInfo(publicURL string) (metadataURL, metadataPath, publicOrigin string, err error) {
+	u, err := url.Parse(publicURL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", "", "", errors.New("server.public_url 无效")
+	}
+	publicOrigin = u.Scheme + "://" + u.Host
+	trimmedPath := strings.TrimSuffix(u.Path, "/")
+	metadataPath = "/.well-known/oauth-protected-resource" + trimmedPath
+	metadataURL = publicOrigin + metadataPath
+	return metadataURL, metadataPath, publicOrigin, nil
+}
+
+func validateJWKSURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return errors.New("URL 格式非法")
+	}
+	host := u.Hostname()
+	isLoopback := host == "localhost" || net.ParseIP(host).IsLoopback()
+	if !(u.Scheme == "https" || u.Scheme == "http" && isLoopback) {
+		return errors.New("必须使用 HTTPS（仅回环允许 HTTP）")
+	}
+	return nil
+}
