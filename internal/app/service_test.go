@@ -59,7 +59,7 @@ func TestSessionTimeline(t *testing.T) {
 	call(t, s, "upsert_concept", map[string]any{"concepts": cs})
 	ids := map[string]string{}
 	for _, v := range []string{"rust", "stack", "agent-memory", "docker"} {
-		r := call(t, s, "upsert_session", fixture(t, v+".create")).(sessionResult)
+		r := call(t, s, "upsert_session", fixture(t, v+".create")).(SessionResult)
 		ids[v] = r.ID
 	}
 	var patch map[string]any
@@ -72,7 +72,7 @@ func TestSessionTimeline(t *testing.T) {
 	}
 	original := detail()
 	for _, want := range []string{"updated", "unchanged"} {
-		r := call(t, s, "upsert_session", patch).(sessionResult)
+		r := call(t, s, "upsert_session", patch).(SessionResult)
 		if r.Action != want {
 			t.Fatal(r)
 		}
@@ -81,24 +81,24 @@ func TestSessionTimeline(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	if d := call(t, s, "list_doubts", struct{}{}).(page[doubtSummary]); len(d.Items) != 1 || d.Items[0].ID != ids["agent-memory"] {
+	if d := call(t, s, "list_doubts", struct{}{}).(Page[DoubtSummary]); len(d.Items) != 1 || d.Items[0].SessionID != ids["agent-memory"] {
 		t.Fatal(d)
 	}
 	for _, q := range []string{"栈", "借用", "user.age", "提前销毁"} {
-		out := call(t, s, "get_context", map[string]string{"query": q}).(map[string]any)
-		rows := out["sessions"].([]sessionSummary)
+		out := call(t, s, "get_context", map[string]string{"query": q}).(ContextResult)
+		rows := out.Sessions
 		if len(rows) == 0 {
 			t.Fatal(q)
 		}
-		if q == "user.age" && (rows[0].ID != ids["rust"] || len(rows[0].Expressions) != 1 || rows[0].Expressions[0].Kind != "prediction" || rows[0].Open != 0) {
+		if q == "user.age" && (rows[0].ID != ids["rust"] || len(rows[0].Expressions) != 1 || rows[0].Expressions[0].Kind != "prediction" || rows[0].OpenDoubts != 0) {
 			t.Fatal(rows)
 		}
 	}
-	if r := call(t, s, "list_sessions", map[string]string{"concept_id": "computer-systems"}).(page[sessionSummary]); len(r.Items) != 2 {
+	if r := call(t, s, "list_sessions", map[string]string{"concept_id": "computer-systems"}).(Page[SessionSummary]); len(r.Items) != 2 {
 		t.Fatal(r)
 	}
 	raw, _ := json.Marshal(call(t, s, "get_concept", map[string]string{"id": "rust-memory-layout"}))
-	var c struct{ Related []related }
+	var c struct{ Related []RelatedConcept }
 	if err := json.Unmarshal(raw, &c); err != nil || len(c.Related) != 2 || c.Related[0].Count != 1 || c.Related[1].Count != 1 {
 		t.Fatal(string(raw))
 	}
@@ -117,10 +117,10 @@ func TestAtomicWrite(t *testing.T) {
 	if _, err := s.Call(t.Context(), "upsert_session", bad, false); err == nil {
 		t.Fatal("accepted missing concept")
 	}
-	if all := call(t, s, "find_concepts", struct{}{}).(page[conceptSummary]); len(all.Items) != 0 {
+	if all := call(t, s, "find_concepts", struct{}{}).(Page[ConceptSummary]); len(all.Items) != 0 {
 		t.Fatal(all)
 	}
-	r := call(t, s, "upsert_session", raw).(sessionResult)
+	r := call(t, s, "upsert_session", raw).(SessionResult)
 	if len(r.Created) != 2 || r.ID == "" {
 		t.Fatal(r)
 	}

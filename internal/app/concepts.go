@@ -10,16 +10,17 @@ import (
 	"learningwiki/internal/sqlite"
 )
 
-type conceptSummary struct {
-	ID      string   `json:"id"`
-	Title   string   `json:"title"`
-	Level   string   `json:"level"`
-	Parents []string `json:"parent_ids"`
+// ConceptSummary 描述概念目录与树视图使用的精简节点信息。
+type ConceptSummary struct {
+	ID      string   `json:"id" doc:"概念稳定 slug ID"`
+	Title   string   `json:"title" doc:"概念名称"`
+	Level   string   `json:"level" doc:"概念层级（domain 或 topic）"`
+	Parents []string `json:"parent_ids" doc:"直接父级概念 ID 列表（可多父级）"`
 }
 
-func brief(c domain.Concept) conceptSummary { return conceptSummary{c.ID, c.Title, c.Level, c.Parents} }
-func matchConcepts(g domain.Graph, q query, terms []string) []conceptSummary {
-	result := []conceptSummary{}
+func brief(c domain.Concept) ConceptSummary { return ConceptSummary{c.ID, c.Title, c.Level, c.Parents} }
+func matchConcepts(g domain.Graph, q query, terms []string) []ConceptSummary {
+	result := []ConceptSummary{}
 	scores := map[string]int{}
 	for _, c := range g {
 		if q.Level != "" && c.Level != q.Level || q.Parent != "" && !slices.Contains(c.Parents, q.Parent) {
@@ -35,22 +36,31 @@ func matchConcepts(g domain.Graph, q query, terms []string) []conceptSummary {
 			result = append(result, brief(c))
 		}
 	}
-	slices.SortFunc(result, func(a, b conceptSummary) int {
+	slices.SortFunc(result, func(a, b ConceptSummary) int {
 		return cmp.Or(cmp.Compare(scores[b.ID], scores[a.ID]), strings.Compare(a.ID, b.ID))
 	})
 	return result
 }
 
-type related struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Count int    `json:"count"`
+// RelatedConcept 描述与当前概念在会话中直接共现的相关概念及次数。
+type RelatedConcept struct {
+	ID    string `json:"id" doc:"共现概念 ID"`
+	Title string `json:"title" doc:"共现概念名称"`
+	Count int    `json:"count" doc:"同时直接关联两者的不同学习会话数"`
 }
 
-func conceptDetail(ctx context.Context, tx *sqlite.Tx, g domain.Graph, id string) (any, error) {
+// ConceptDetail 描述 get_concept 返回的完整专题内容、子级与共现统计。
+type ConceptDetail struct {
+	domain.Concept
+	Children     []ConceptSummary `json:"children" doc:"直接下属子概念列表"`
+	SessionCount int              `json:"session_count" doc:"包含后代概念并按会话去重聚合的关联会话总数"`
+	Related      []RelatedConcept `json:"related" doc:"从真实会话直接共现推导的横向相关概念"`
+}
+
+func conceptDetail(ctx context.Context, tx *sqlite.Tx, g domain.Graph, id string) (ConceptDetail, error) {
 	c, ok := g[id]
 	if !ok {
-		return nil, domain.Missing("id", id)
+		return ConceptDetail{}, domain.Missing("id", id)
 	}
 	var ids []string
 	for key := range descendants(g, id) {
@@ -58,7 +68,7 @@ func conceptDetail(ctx context.Context, tx *sqlite.Tx, g domain.Graph, id string
 	}
 	list, err := tx.Sessions(ctx, nil, ids, domain.Source{})
 	if err != nil {
-		return nil, err
+		return ConceptDetail{}, err
 	}
 	counts := map[string]int{}
 	for _, s := range list {
@@ -71,15 +81,17 @@ func conceptDetail(ctx context.Context, tx *sqlite.Tx, g domain.Graph, id string
 			}
 		}
 	}
-	links := []related{}
+	links := []RelatedConcept{}
 	for key, n := range counts {
-		links = append(links, related{key, g[key].Title, n})
+		links = append(links, RelatedConcept{key, g[key].Title, n})
 	}
-	slices.SortFunc(links, func(a, b related) int { return cmp.Or(cmp.Compare(b.Count, a.Count), strings.Compare(a.ID, b.ID)) })
-	return struct {
-		domain.Concept
-		Children []conceptSummary `json:"children"`
-		Count    int              `json:"session_count"`
-		Related  []related        `json:"related"`
-	}{c, matchConcepts(g, query{Parent: id}, nil), len(list), links}, nil
+	slices.SortFunc(links, func(a, b RelatedConcept) int {
+		return cmp.Or(cmp.Compare(b.Count, a.Count), strings.Compare(a.ID, b.ID))
+	})
+	return ConceptDetail{
+		Concept:      c,
+		Children:     matchConcepts(g, query{Parent: id}, nil),
+		SessionCount: len(list),
+		Related:      links,
+	}, nil
 }

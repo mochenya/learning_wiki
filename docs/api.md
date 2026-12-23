@@ -1,6 +1,6 @@
 # CLI 与 MCP 接口契约
 
-实际使用路径见[使用指南](usage.md)，模块边界见[开发规范](conventions.md)。写入字段以 [Session Schema](upsert-session.schema.json) 和 [Concept Schema](upsert-concept.schema.json) 为准。
+实际使用路径见[使用指南](usage.md)，模块边界见[开发规范](conventions.md)，浏览器端接口见[Web API v1](web-api.md)。写入字段以 [Session Schema](upsert-session.schema.json) 和 [Concept Schema](upsert-concept.schema.json) 为准。
 
 ## 八个业务用例
 
@@ -80,4 +80,4 @@ MCP 将业务失败作为 `isError: true` 的工具结果，附可读修复提�
 - 选项映射为 `--query`、`--concept`、`--parent`、`--level`、`--from`、`--to`、`--limit`、`--cursor`，`--status` 可重复。来源用 `--provider` 配合 `--source-session-id` 或 `--source-url`。写入从 stdin 或 `--file <path>` 读取单个 JSON 对象，`-` 表示 stdin。
 - `concept tree` 遍历目录页并在本机构建多父级树。`--json` 返回去重概念数组和原有父级 ID，避免复制子树。默认终端展示可精简，业务命令的 `--json` 遵循上表。
 - 本地 `session upsert --dry-run` 复用完整校验与合并，事务回滚，返回预计动作与变化路径，不分配可供后续使用的持久 ID。远程模式明确报不支持，禁止退化成真实写入。
-- `init`、`config path/show`、`auth generate`、`mcp stdio/http`、`doctor`、`backup`、`version`、`update` 只在 CLI 提供，详见[部署](usage.md)。
+- `init`、`config path/show`、`auth generate`、`mcp stdio/http`、`web`、`doctor`、`backup`、`version`、`update` 只在 CLI 提供，详见[部署](usage.md)。

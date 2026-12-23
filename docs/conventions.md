@@ -1,6 +1,6 @@
 # 开发规范
 
-[接口](api.md) · [领域规则](domain.md) · [样例](examples/README.md) · [使用与部署](usage.md)
+[接口](api.md) · [Web API v1](web-api.md) · [领域规则](domain.md) · [样例](examples/README.md) · [使用与部署](usage.md)
 
 ## 单二进制与依赖方向
 
@@ -8,14 +8,16 @@
 cmd/learningwiki/     组装依赖、进程退出
 internal/
   cli/                Cobra 命令和终端展示，业务命令支持 --json
-  config/             TOML、XDG、凭据
+  config/             TOML、XDG、凭据与原子配置写回
   transport/          官方 Go SDK，stdio、HTTP 与远程 MCP 客户端
+  web/                基于 Gin + Huma v2 的 Web API v1、OpenAPI 3.1、有状态鉴权与静态占位
+  webstate/           独立 Web 运行态 SQLite（web.db：会话、动态设置与审计日志）
   app/                共享用例、读写契约、检索排序与事务边界
   domain/             纯 Go 合并、引用与 DAG 校验
   sqlite/             database/sql + modernc.org/sqlite，迁移与索引
 ```
 
-本地 CLI 和 MCP 共享用例。远程 CLI 走 MCP，不接触本地库。入口只处理参数、协议和展示。接口按消费方实际需求定义，显式传入依赖。领域规则不依赖 SDK 或 SQL。
+本地 CLI、MCP 与 Web API 共享用例。远程 CLI 与远程模式下的本地 Web 走 MCP，不接触本地学习库。入口只处理参数、协议、鉴权和展示。Web 运行态独立存放于 `web.db`，不修改学习库表结构。接口按消费方实际需求定义，显式传入依赖。领域规则不依赖 SDK 或 SQL。
 
 ## 数据与工具契约
 
@@ -23,17 +25,18 @@ internal/
 - FTS5 trigram 检索配合短词子串匹配。按用户表达、疑惑和关注点选片段，再恢复表达顺序。父级聚合去重，共现只算直接关联。V1 不引入向量服务。
 - 写入字段与 Schema 同步测试。拒绝未知键、null 和尾随 JSON。区分字段缺省和空数组。机械校验报错给出字段、原因和修复方法。
 - MCP 工具按稳定顺序注册。英文描述只写调用时机、语义边界、覆盖方式和 ID 来源，工具 20～40 tokens，字段 ≤15 tokens，高风险字段可放宽至约 20。以实际工具列表测量常驻开销，目标 <1,000 tokens。读取标只读，写入允许替换字段，创建 Session 不承诺幂等。
+- Web API v1（Huma / OpenAPI 3.1）模型遵循 OpenAPI 生态规范：Operation 声明中文 `Summary`、`Description` 与 `Errors`；导出模型与查询参数按需补充简洁中文 `doc`（聚焦格式、边界、副作用和易混语义，不写同义废话），时间字段标 `format:"date-time"`，全局关闭数组默认 nullable（`huma.DefaultArrayNullable = false`）。跨包导出模型避免 OpenAPI 重名，PATCH 局部更新指针字段必须带 `omitempty`。变更 Web 契约后运行 `make openapi` 保持 [docs/openapi.json](../docs/openapi.json) 同步。
 
 ## 编码与提交
 
 - 遵循 [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) 和 [Go Doc Comments](https://go.dev/doc/comment)。导出函数、方法、接口及接口方法按 Go Doc 写简洁中文注释，说明调用契约、返回值或副作用。内部只解释不直观的约束和取舍，不复述实现。
 - 传递请求上下文，及时释放资源，保留可判断的错误原因。日志只写 stderr，不泄露凭据和学习正文。
-- 按风险测试。领域规则用表驱动测试，存储用临时库验证回滚、补丁和检索，入口用同一批夹具对比 CLI、stdio、HTTP。涉及共享状态再跑竞争检测，禁止在个人库做写入测试。
+- 按风险测试，不以覆盖率为指标。重点覆盖领域不变量、事务回滚、安全边界、跨模式隔离、自定义框架接缝和并发状态；不对框架自带校验、纯透传薄壳或琐碎展示细节做过度测试。涉及共享状态跑竞态检测（`make check`），禁止在个人库做写入测试。
 - 提交前格式化改动文件，执行 `go vet ./...`、`go test ./...`。按独立变更使用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/)，例如 `feat(session): 支持联合创建概念`、`fix(search): 补齐中文短词匹配`。
 
 ## 构建与发布
 
-- 用 `make help` 查看入口。`make build` 生成本机程序，`make test` 跑测试，`make check` 跑 vet 和测试，`make fmt` 格式化整个模块。`make clean` 清理 Make 生成的单平台程序，保留 `dist/release/` 中的发布包和已安装的程序。
+- 用 `make help` 查看入口。`make build` 生成本机程序，`make test` 跑测试，`make check` 跑 `go vet` 和竞态测试（`go test -race ./...`），`make fmt` 格式化整个模块，`make openapi` 导出最新 [docs/openapi.json](../docs/openapi.json)。`make clean` 清理 Make 生成的单平台程序，保留 `dist/release/` 中的发布包和已安装的程序。
 - Make 调用 `scripts/build.sh`，关闭 CGO，使用 `-trimpath`，通过链接器的 `-X` 设置 `internal/buildinfo` 中的字符串变量。CLI 与 MCP 两端共享版本。发布构建额外使用 `-s -w` 精简调试信息。
 - 发布版本以 Git 标签为准。干净的 `v0.1.0` 构建为 `0.1.0`，之后的开发构建如 `0.1.0-3-gabc1234`，表示从该标签起多了 3 次提交。没有可用标签时用 `dev-gabc1234`，有改动（含未跟踪文件）追加 `-dirty`，无 Git 信息时用 `dev`。开发标识只用来追溯源码，不参与版本排序。
 - 按 [SemVer](https://semver.org/lang/zh-CN/) 手动选版本。首版计划为 `v0.1.0`。0.x 阶段修复升修订号，新增功能或不兼容改动升次版本号。1.0 起不兼容改动升主版本号。检查 CLI 参数与 JSON、MCP 工具契约、配置和数据升级路径。SQLite 的 `user_version` 只随数据库结构迁移递增。

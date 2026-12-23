@@ -68,6 +68,8 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 				cmd.Flags().Bool(f, false, "显示提交、Go 版本和目标平台")
 			case "dry-run":
 				cmd.Flags().Bool(f, false, "仅预览，不提交")
+			case "no-open":
+				cmd.Flags().Bool(f, false, "仅输出访问链接，不自动打开浏览器")
 			case "limit":
 				cmd.Flags().Int(f, 0, "最多返回条数")
 			case "status":
@@ -171,6 +173,8 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		return show(cfg)
 	}
 	var backend caller
+	var localDB *sqlite.Store
+	var remoteClient *transport.Client
 	if cfg.Mode == "remote" {
 		switch action {
 		case "init", "backup", "stdio", "http":
@@ -184,6 +188,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 			return err
 		}
 		defer client.Close()
+		remoteClient = client
 		if action == "doctor" {
 			if err = client.Check(ctx); err != nil {
 				return err
@@ -197,6 +202,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 			return fmt.Errorf("打开本地学习库失败，检查配置或运行 learningwiki init: %w", err)
 		}
 		defer db.Close()
+		localDB = db
 		switch action {
 		case "init":
 			return show(cfg.Storage.Path)
@@ -219,9 +225,14 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		case "stdio":
 			return transport.Server(service).Run(ctx, &mcp.StdioTransport{})
 		case "http":
-			return transport.ServeHTTP(ctx, cfg, transport.Server(service))
+			return serveMCPHTTP(ctx, cfg, service)
 		}
 		backend = service
+	}
+	if action == "web" {
+		listen, _ := cmd.Flags().GetString("listen")
+		noOpen, _ := cmd.Flags().GetBool("no-open")
+		return runWebCommand(ctx, cfg, o.file, backend, localDB, remoteClient, listen, noOpen, cmd.OutOrStdout())
 	}
 	if action == "tree" {
 		all, err := tree(ctx, backend)

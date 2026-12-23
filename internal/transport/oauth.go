@@ -31,13 +31,15 @@ var allowedJWTMethods = []string{
 	"EdDSA",
 }
 
-// HTTPOptions 定义 HTTP MCP 入口的鉴权和对外规范地址配置。
+// HTTPOptions 定义 HTTP MCP 入口的鉴权、对外规范地址和可选 Web 入口配置。
 type HTTPOptions struct {
 	StaticToken string
 	PublicURL   string
 	OAuth       config.OAuthConfig
 	// HTTPClient 仅用于授权服务器元数据发现与 JWKS 拉取，留空时使用默认超时客户端。
 	HTTPClient *http.Client
+	// WebHandler 非空时挂载在根路径，与 /mcp 及 /.well-known/* 共用同一端口。
+	WebHandler http.Handler
 }
 
 type jwtVerifier struct {

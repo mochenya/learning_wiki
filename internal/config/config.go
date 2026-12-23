@@ -2,14 +2,17 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -18,33 +21,41 @@ import (
 
 // OAuthConfig 配置 MCP OAuth 2.1 资源服务器（RS）的验签与单人白名单。
 type OAuthConfig struct {
-	Enabled         bool     `toml:"enabled" json:"enabled,omitempty"`
-	Issuer          string   `toml:"issuer" json:"issuer,omitempty"`
-	JWKSURL         string   `toml:"jwks_url" json:"jwks_url,omitempty"`
-	AllowedSubjects []string `toml:"allowed_subjects" json:"allowed_subjects,omitempty"`
-	RequiredScopes  []string `toml:"required_scopes" json:"required_scopes,omitempty"`
+	Enabled         bool     `toml:"enabled" json:"enabled,omitempty" doc:"是否启用 OAuth 2.1 资源服务器模式"`
+	Issuer          string   `toml:"issuer" json:"issuer,omitempty" doc:"外部授权服务器（IdP）规范 issuer URL"`
+	JWKSURL         string   `toml:"jwks_url" json:"jwks_url,omitempty" doc:"可选 JWKS 地址，留空自动按 RFC 8414 / OIDC 发现"`
+	AllowedSubjects []string `toml:"allowed_subjects" json:"allowed_subjects,omitempty" doc:"允许访问本知识库的个人账号 sub 白名单"`
+	RequiredScopes  []string `toml:"required_scopes" json:"required_scopes,omitempty" doc:"可选 JWT 必须包含的 scope 列表"`
+}
+
+// WebConfig 控制 Web UI 入口和独立运行态数据库位置。
+type WebConfig struct {
+	Enabled   bool   `toml:"enabled,omitempty" json:"enabled,omitempty" doc:"learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false）"`
+	StatePath string `toml:"state_path,omitempty" json:"state_path,omitempty" doc:"可选自定义 web.db 路径，默认与学习库同目录"`
 }
 
 // Config 只存凭据来源，可以安全展示。
 type Config struct {
-	Mode    string `toml:"mode" json:"mode"`
+	Mode    string `toml:"mode" json:"mode" required:"false" doc:"运行模式：local（本地 SQLite）或 remote（远程 MCP）"`
 	Storage struct {
-		Path string `toml:"path" json:"path"`
-	} `toml:"storage" json:"storage"`
+		Path string `toml:"path" json:"path" required:"false" doc:"本地 SQLite 学习库文件路径（local 模式）"`
+	} `toml:"storage" json:"storage" required:"false"`
 	Server struct {
-		Listen    string `toml:"listen" json:"listen"`
-		PublicURL string `toml:"public_url" json:"public_url,omitempty"`
-		Cert      string `toml:"tls_cert_file" json:"tls_cert_file,omitempty"`
-		Key       string `toml:"tls_key_file" json:"tls_key_file,omitempty"`
-	} `toml:"server" json:"server"`
+		Listen         string   `toml:"listen" json:"listen" required:"false" doc:"常驻服务监听地址，默认 127.0.0.1:8765"`
+		PublicURL      string   `toml:"public_url,omitempty" json:"public_url,omitempty" doc:"对外暴露的规范 HTTPS 地址，用于同源校验、Secure Cookie 与 OAuth aud"`
+		Cert           string   `toml:"tls_cert_file,omitempty" json:"tls_cert_file,omitempty" doc:"直连公网时的 TLS 证书文件路径"`
+		Key            string   `toml:"tls_key_file,omitempty" json:"tls_key_file,omitempty" doc:"直连公网时的 TLS 私钥文件路径"`
+		TrustedProxies []string `toml:"trusted_proxies,omitempty" json:"trusted_proxies,omitempty" doc:"受信任反代 IP 或 CIDR 白名单，仅命中时读取 X-Real-IP / X-Forwarded-For"`
+	} `toml:"server" json:"server" required:"false"`
 	Remote struct {
-		URL string `toml:"url" json:"url,omitempty"`
-	} `toml:"remote" json:"remote"`
+		URL string `toml:"url,omitempty" json:"url,omitempty" doc:"远程 MCP 服务地址（remote 模式）"`
+	} `toml:"remote" json:"remote" required:"false"`
 	Auth struct {
-		Env   string      `toml:"token_env" json:"token_env,omitempty"`
-		File  string      `toml:"token_file" json:"token_file,omitempty"`
-		OAuth OAuthConfig `toml:"oauth" json:"oauth,omitzero"`
-	} `toml:"auth" json:"auth"`
+		Env   string      `toml:"token_env,omitempty" json:"token_env,omitempty" doc:"读取静态凭据的环境变量名（与 token_file 互斥）"`
+		File  string      `toml:"token_file,omitempty" json:"token_file,omitempty" doc:"读取静态凭据的 0600 文件路径（与 token_env 互斥）"`
+		OAuth OAuthConfig `toml:"oauth,omitzero" json:"oauth,omitzero"`
+	} `toml:"auth" json:"auth" required:"false"`
+	Web WebConfig `toml:"web,omitzero" json:"web,omitzero" required:"false"`
 
 	staticTokenExplicit bool
 }
@@ -65,7 +76,7 @@ func Load(custom string) (Config, error) {
 	if unknown := meta.Undecoded(); len(unknown) > 0 {
 		return c, fmt.Errorf("未知配置项 %s", unknown[0])
 	}
-	for _, p := range []*string{&c.Auth.File, &c.Storage.Path, &c.Server.Cert, &c.Server.Key} {
+	for _, p := range []*string{&c.Auth.File, &c.Storage.Path, &c.Server.Cert, &c.Server.Key, &c.Web.StatePath} {
 		*p, err = expand(*p)
 		if err != nil {
 			return c, err
@@ -78,7 +89,32 @@ func Load(custom string) (Config, error) {
 	if c.Auth.File == "" && c.Auth.Env == "" {
 		c.Auth.Env = "LEARNINGWIKI_TOKEN"
 	}
+	normalizeConfig(&c)
+	if c.Mode == "local" && !meta.IsDefined("storage", "path") {
+		c.Storage.Path, err = databasePath(runtime.GOOS)
+		if err != nil {
+			return c, err
+		}
+	}
+	if err := c.Validate(); err != nil {
+		return c, err
+	}
+	return c, nil
+}
+
+func normalizeConfig(c *Config) {
+	c.Mode = strings.TrimSpace(c.Mode)
+	c.Storage.Path = strings.TrimSpace(c.Storage.Path)
+	c.Server.Listen = strings.TrimSpace(c.Server.Listen)
 	c.Server.PublicURL = strings.TrimSpace(c.Server.PublicURL)
+	c.Server.Cert = strings.TrimSpace(c.Server.Cert)
+	c.Server.Key = strings.TrimSpace(c.Server.Key)
+	for i := range c.Server.TrustedProxies {
+		c.Server.TrustedProxies[i] = strings.TrimSpace(c.Server.TrustedProxies[i])
+	}
+	c.Remote.URL = strings.TrimSpace(c.Remote.URL)
+	c.Auth.Env = strings.TrimSpace(c.Auth.Env)
+	c.Auth.File = strings.TrimSpace(c.Auth.File)
 	c.Auth.OAuth.Issuer = strings.TrimSpace(c.Auth.OAuth.Issuer)
 	c.Auth.OAuth.JWKSURL = strings.TrimSpace(c.Auth.OAuth.JWKSURL)
 	for i := range c.Auth.OAuth.AllowedSubjects {
@@ -87,36 +123,173 @@ func Load(custom string) (Config, error) {
 	for i := range c.Auth.OAuth.RequiredScopes {
 		c.Auth.OAuth.RequiredScopes[i] = strings.TrimSpace(c.Auth.OAuth.RequiredScopes[i])
 	}
+	c.Web.StatePath = strings.TrimSpace(c.Web.StatePath)
+}
+
+// Validate 校验已展开路径的配置是否合法。
+func (c Config) Validate() error {
+	if c.Auth.File != "" && c.Auth.Env != "" {
+		return errors.New("token_env 和 token_file 只能配置一个")
+	}
+	if _, err := c.ParseTrustedProxies(); err != nil {
+		return err
+	}
 	switch c.Mode {
 	case "local":
-		if !meta.IsDefined("storage", "path") {
-			c.Storage.Path, err = databasePath(runtime.GOOS)
-			if err != nil {
-				return c, err
-			}
-		}
 		if c.Storage.Path == "" {
-			return c, errors.New("storage.path 不能为空")
+			return errors.New("storage.path 不能为空")
+		}
+		if c.Web.StatePath != "" {
+			if filepath.Clean(c.Web.StatePath) == filepath.Clean(c.Storage.Path) {
+				return errors.New("web.state_path 不能与 storage.path 相同")
+			}
 		}
 		if c.Server.PublicURL != "" {
 			if err := checkEndpointURL(c.Server.PublicURL, false); err != nil {
-				return c, errors.New("server.public_url 必须是无凭据和查询参数的 HTTPS 地址，仅回环可使用 HTTP")
+				return errors.New("server.public_url 必须是无凭据和查询参数的 HTTPS 地址，仅回环可使用 HTTP")
 			}
 		}
 		if err := c.CheckOAuth(); err != nil {
-			return c, err
+			return err
 		}
 	case "remote":
 		if c.Auth.OAuth.Enabled {
-			return c, errors.New("remote 模式暂不支持 OAuth，请使用静态 Token")
+			return errors.New("remote 模式暂不支持 OAuth，请使用静态 Token")
 		}
 		if err := checkEndpointURL(c.Remote.URL, false); err != nil {
-			return c, errors.New("remote.url 必须是无凭据和查询参数的 HTTPS 地址，仅回环可使用 HTTP")
+			return errors.New("remote.url 必须是无凭据和查询参数的 HTTPS 地址，仅回环可使用 HTTP")
 		}
 	default:
-		return c, errors.New("mode 必须为 local 或 remote")
+		return errors.New("mode 必须为 local 或 remote")
 	}
-	return c, nil
+	return nil
+}
+
+// ParseTrustedProxies 解析受信任反代 IP 或 CIDR 列表。
+func (c Config) ParseTrustedProxies() ([]netip.Prefix, error) {
+	if len(c.Server.TrustedProxies) == 0 {
+		return nil, nil
+	}
+	out := make([]netip.Prefix, 0, len(c.Server.TrustedProxies))
+	for _, raw := range c.Server.TrustedProxies {
+		if raw == "" {
+			return nil, errors.New("server.trusted_proxies 不能包含空值")
+		}
+		if strings.Contains(raw, "/") {
+			p, err := netip.ParsePrefix(raw)
+			if err != nil {
+				return nil, fmt.Errorf("server.trusted_proxies 项 %q 无效: %w", raw, err)
+			}
+			out = append(out, p.Masked())
+			continue
+		}
+		addr, err := netip.ParseAddr(raw)
+		if err != nil {
+			return nil, fmt.Errorf("server.trusted_proxies 项 %q 无效: %w", raw, err)
+		}
+		addr = addr.Unmap()
+		out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return out, nil
+}
+
+// WebStatePath 返回独立 Web 运行态数据库路径，默认与学习库同目录。
+func (c Config) WebStatePath() (string, error) {
+	if c.Web.StatePath != "" {
+		return expand(c.Web.StatePath)
+	}
+	if c.Mode == "local" && c.Storage.Path != "" {
+		p, err := expand(c.Storage.Path)
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(filepath.Dir(p), "web.db"), nil
+	}
+	return webStatePath(runtime.GOOS)
+}
+
+// Save 校验配置后原子写回目标 TOML 文件，不写入明文凭据。
+func Save(custom string, c Config) error {
+	target, err := Path(custom)
+	if err != nil {
+		return err
+	}
+	normalizeConfig(&c)
+	if c.Mode == "" {
+		c.Mode = "local"
+	}
+	if c.Server.Listen == "" {
+		c.Server.Listen = "127.0.0.1:8765"
+	}
+	check := c
+	for _, p := range []*string{&check.Auth.File, &check.Storage.Path, &check.Server.Cert, &check.Server.Key, &check.Web.StatePath} {
+		*p, err = expand(*p)
+		if err != nil {
+			return err
+		}
+	}
+	if check.Mode == "local" && check.Storage.Path == "" {
+		check.Storage.Path, err = databasePath(runtime.GOOS)
+		if err != nil {
+			return err
+		}
+		c.Storage.Path = check.Storage.Path
+	}
+	if err := check.Validate(); err != nil {
+		return err
+	}
+	if err := check.CheckListener(); err != nil {
+		return err
+	}
+
+	var buf bytes.Buffer
+	if err := toml.NewEncoder(&buf).Encode(c); err != nil {
+		return err
+	}
+	dir := filepath.Dir(target)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".config-*.toml")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			os.Remove(tmpName)
+		}
+	}()
+	if err := tmp.Chmod(0600); err != nil && runtime.GOOS != "windows" {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(buf.Bytes()); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, target); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+// IsLoopbackListen 判断监听地址是否仅绑定回环地址。
+func IsLoopbackListen(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	return loopback(host)
 }
 
 func loopback(host string) bool { return host == "localhost" || net.ParseIP(host).IsLoopback() }

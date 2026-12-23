@@ -79,6 +79,9 @@ func NewHTTPHandler(ctx context.Context, server *mcp.Server, opts HTTPOptions) (
 			}
 			mcpHandler.ServeHTTP(w, r)
 		})))
+		if opts.WebHandler != nil {
+			mux.Handle("/", opts.WebHandler)
+		}
 		return mux, nil
 	}
 
@@ -116,6 +119,9 @@ func NewHTTPHandler(ctx context.Context, server *mcp.Server, opts HTTPOptions) (
 		ClockSkew:           oauthClockSkew,
 	})(mcpHandler)
 	mux.Handle("/mcp", originGuard(publicOrigin, protected))
+	if opts.WebHandler != nil {
+		mux.Handle("/", opts.WebHandler)
+	}
 	return mux, nil
 }
 
@@ -144,6 +150,11 @@ func originGuard(publicOrigin string, next http.Handler) http.Handler {
 
 // ServeHTTP 校验配置后启动常驻服务，取消上下文时等待在途请求结束。
 func ServeHTTP(ctx context.Context, c config.Config, server *mcp.Server) error {
+	return ServeHTTPWithWeb(ctx, c, server, nil)
+}
+
+// ServeHTTPWithWeb 在同一端口启动 MCP HTTP 服务并按需挂载 Web 入口。
+func ServeHTTPWithWeb(ctx context.Context, c config.Config, server *mcp.Server, webHandler http.Handler) error {
 	if err := c.CheckListener(); err != nil {
 		return err
 	}
@@ -160,6 +171,7 @@ func ServeHTTP(ctx context.Context, c config.Config, server *mcp.Server) error {
 		StaticToken: token,
 		PublicURL:   c.Server.PublicURL,
 		OAuth:       c.Auth.OAuth,
+		WebHandler:  webHandler,
 	})
 	if err != nil {
 		return err

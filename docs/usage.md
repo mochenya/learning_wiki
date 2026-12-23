@@ -1,6 +1,6 @@
 # 使用与部署
 
-[接口契约](api.md) · [Agent 技能](../skills/learningwiki/SKILL.md)
+[接口契约](api.md) · [Web API v1](web-api.md) · [Agent 技能](../skills/learningwiki/SKILL.md)
 
 ## Linux 和 macOS 安装
 
@@ -153,20 +153,29 @@ mode = "local"
 
 [server]
 listen = "127.0.0.1:8765"
+# 公网反代下启用 Web（或 OAuth）时建议填写对外 HTTPS 地址，用于放行同源 Origin 并启用 Secure Cookie
+public_url = "https://wiki.example.com/mcp"
+# 如需在公网反代下启用 Web 并记录真实访客 IP，填写本机反代地址
+trusted_proxies = ["127.0.0.1/32", "::1/128"]
 
 [auth]
 token_env = "LEARNINGWIKI_TOKEN"
+
+[web]
+# 开启后在同一端口提供 Web API v1（/api/v1/*）与页面（/），默认 false
+enabled = true
 ```
 
-可用 `[storage]` 下的 `path` 覆盖数据库路径。`learningwiki auth generate` 生成一次可复制的 `lw_` 前缀随机凭据，随机部分使用 32 字节安全随机数做 Base64URL 编码。生成不自动修改当前凭据。通过服务环境注入 Token，或改用 `[auth]` 下的 `token_file` 指向受限文件。两种来源互斥，默认读 `LEARNINGWIKI_TOKEN`。配置仅记录变量名或路径。不要把值放入 URL、命令行参数、仓库或日志。
+可用 `[storage]` 下的 `path` 覆盖数据库路径；Web 会话、热更新站点设置和访问记录独立存放在同目录的 `web.db`（也可用 `[web] state_path` 自定义）。`learningwiki auth generate` 生成一次可复制的 `lw_` 前缀随机凭据，随机部分使用 32 字节安全随机数做 Base64URL 编码。生成不自动修改当前凭据。通过服务环境注入 Token，或改用 `[auth]` 下的 `token_file` 指向受限文件。两种来源互斥，默认读 `LEARNINGWIKI_TOKEN`。配置仅记录变量名或路径。不要把值放入 URL、命令行参数、仓库或日志。
 
-`learningwiki mcp http` 在 `/mcp` 提供 Streamable HTTP。推荐单机反代链路为
+`learningwiki mcp http` 在 `/mcp` 提供 Streamable HTTP；启用 `[web] enabled = true` 时同时在根路径提供 Web API v1 与站点入口。推荐单机反代链路为
 
 ```text
-https://wiki.example.com/mcp → 反向代理 → http://127.0.0.1:8765/mcp
+https://wiki.example.com/      → 反向代理 → http://127.0.0.1:8765/      （Web UI 与 /api/v1/*）
+https://wiki.example.com/mcp   → 反向代理 → http://127.0.0.1:8765/mcp   （MCP Streamable HTTP）
 ```
 
-- 代理终止 TLS，限制外部 Host、请求大小和频率，保留 Authorization 和 Origin，回源 Host 设为实际回环地址。后端端口只允许本机访问。不要无条件信任转发头或关闭回环地址保护。
+- 代理终止 TLS，限制外部 Host、请求大小和频率，保留 Authorization 和 Origin，回源 Host 设为实际回环地址；若启用 Web 审计 IP 收集，在反代显式覆盖 `X-Real-IP`（例如 Nginx：`proxy_set_header X-Real-IP $remote_addr;`）并在 `server.trusted_proxies` 中声明反代地址。后端端口只允许本机访问。不要无条件信任转发头或关闭回环地址保护。
 - 直连公网时显式设置 `server.listen`、`server.tls_cert_file` 和 `server.tls_key_file`，仅提供 HTTPS。非回环监听缺 TLS 拒绝启动。反代与服务部署在同一主机。
 - HTTP 即使监听回环也校验每个请求，包括工具发现。未启用 OAuth 时缺少静态凭据拒绝启动。静态 Token 校验使用恒定时间比较。校验 Host 和已提供的 Origin，默认拒绝未获允许的跨源请求（配置 `server.public_url` 时同时允许该外部同源 Origin），禁止用通配来源放行。无 Origin 的原生客户端仍需鉴权。详见 [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) 和 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html)。
 - 单 Token 可读写全库，泄露时生成新值，替换服务凭据并重启，随后更新每个客户端。静态 Token 面向远程 CLI、Codex 等可预配凭据的客户端。
@@ -238,3 +247,16 @@ args = ["mcp", "stdio"]
 ```
 
 本地 stdio 访问本机库。要使用服务器上的数据，请选上面的远程 HTTP 接入。
+
+### 本机启动 Web 服务
+
+本机无需配置 `LEARNINGWIKI_TOKEN` 即可直接启动 Web API 与本机管理入口（同时兼容 `mode = "local"` 与 `mode = "remote"`）：
+
+```bash
+learningwiki web
+learningwiki web --listen 127.0.0.1:8766 --no-open
+```
+
+- 默认绑定 `127.0.0.1:0` 自动分配空闲端口，并在内存中签发 60 秒有效、仅限使用一次的本地登录码（`/auth/local?code=...`），自动拉起默认浏览器兑换 `HttpOnly` 会话 Cookie 后跳转首页。
+- 纯本机回环直连模式下自动忽略转发头、自动解锁本机 `config.toml` 可视化读写与诊断/备份接口（`/api/v1/local/*`），并可直接访问 `/docs`（Scalar 交互式文档）与 `/openapi.json`；公网 `mcp http` 模式不注册 `/auth/local` 与 `/api/v1/local/*`，且 `/docs` 与 `/openapi.json` 需管理员登录后才可访问。
+- 完整接口契约与匿名只读配置见 [Web API v1](web-api.md) 与 [OpenAPI 3.1](openapi.json)。

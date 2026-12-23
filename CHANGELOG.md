@@ -3,6 +3,11 @@
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，版本规则见[开发规范](docs/conventions.md#构建与发布)。
 
 ## [Unreleased]
+
+### 新增
+
+- 新增基于 Gin + Huma v2 的 Web API v1（`/api/v1/*`）、自动生成的 OpenAPI 3.1（`/openapi.json`、`docs/openapi.json`）与 Scalar 调试页（`/docs`）、标准库 `log/slog` 结构化日志、独立运行态库 `web.db`（有状态会话与设备管理、热更新站点设置、匿名只读开关与来源脱敏、受信任反代真实 IP 审计与访问日志），新增本机 `learningwiki web` 命令并支持在 `learningwiki mcp http` 中按 `[web] enabled = true` 共端口挂载。
+
 ## [0.1.2] - 2026-12-22
 
 ### 新增

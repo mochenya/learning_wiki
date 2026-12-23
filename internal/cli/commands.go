@@ -34,10 +34,11 @@ var commands = []struct{ group, use, action, flags, help string }{
 	{"auth", "generate", "generate", "", "生成新凭据，不修改配置"},
 	{"mcp", "stdio", "stdio", "", "启动本地 MCP"},
 	{"mcp", "http", "http", "", "启动 MCP HTTP 服务"},
+	{"", "web", "web", "listen no-open", "启动本机 Web 界面和 API 服务"},
 }
 
 var flagHelp = map[string]string{
-	"file": "JSON 文件，默认从 stdin 读取", "concept": "概念 ID（含后代）", "parent": "直接父级 ID", "level": "domain 或 topic", "provider": "来源平台", "source-url": "对话链接", "source-session-id": "外部线程 ID", "query": "关键词", "from": "起点时间（含）", "to": "终点时间（不含）", "cursor": "上一页返回的游标",
+	"file": "JSON 文件，默认从 stdin 读取", "concept": "概念 ID（含后代）", "parent": "直接父级 ID", "level": "domain 或 topic", "provider": "来源平台", "source-url": "对话链接", "source-session-id": "外部线程 ID", "query": "关键词", "from": "起点时间（含）", "to": "终点时间（不含）", "cursor": "上一页返回的游标", "listen": "监听地址，默认 127.0.0.1:0（自动分配空闲端口）",
 }
 
 func request(cmd *cobra.Command, args []string, action string) (json.RawMessage, error) {

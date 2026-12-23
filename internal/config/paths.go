@@ -67,3 +67,11 @@ func databasePath(platform string) (string, error) {
 	}
 	return path, nil
 }
+
+func webStatePath(platform string) (string, error) {
+	dbPath, err := databasePath(platform)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(dbPath), "web.db"), nil
+}

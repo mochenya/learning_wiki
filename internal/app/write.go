@@ -17,19 +17,26 @@ type sessionInput struct {
 	New []domain.Concept `json:"new_concepts"`
 }
 
-type change struct {
-	ID     string `json:"id,omitempty"`
-	Action string `json:"action"`
+// ChangeResult 描述单条概念或会话写入的执行结果。
+type ChangeResult struct {
+	ID     string `json:"id,omitempty" doc:"目标记录稳定 ID"`
+	Action string `json:"action" doc:"实际执行结果：created、updated 或 unchanged"`
 }
 
-type sessionResult struct {
-	change
-	Created []string `json:"created_concepts,omitempty"`
-	Preview bool     `json:"dry_run,omitempty"`
-	Fields  []string `json:"changed_fields,omitempty"`
+// ConceptBatchResult 描述 upsert_concept 批次写入结果。
+type ConceptBatchResult struct {
+	Results []ChangeResult `json:"results" doc:"按请求顺序返回的每条概念处理结果"`
 }
 
-func saveConcepts(ctx context.Context, tx *sqlite.Tx, items []domain.Concept, declare bool, now string) (domain.Graph, []change, error) {
+// SessionResult 描述 upsert_session 写入或预览结果。
+type SessionResult struct {
+	ChangeResult
+	Created []string `json:"created_concepts,omitempty" doc:"本次联合创建实际新建的概念 ID 列表"`
+	Preview bool     `json:"dry_run,omitempty" doc:"为 true 表示仅回滚预览，未持久落库"`
+	Fields  []string `json:"changed_fields,omitempty" doc:"dry_run 预览时发生变化的字段路径列表"`
+}
+
+func saveConcepts(ctx context.Context, tx *sqlite.Tx, items []domain.Concept, declare bool, now string) (domain.Graph, []ChangeResult, error) {
 	old, err := tx.Graph(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -41,7 +48,7 @@ func saveConcepts(ctx context.Context, tx *sqlite.Tx, items []domain.Concept, de
 	if err != nil {
 		return nil, nil, err
 	}
-	var results []change
+	var results []ChangeResult
 	for _, p := range items {
 		c := next[p.ID]
 		prev, exists := old[c.ID]
@@ -57,13 +64,13 @@ func saveConcepts(ctx context.Context, tx *sqlite.Tx, items []domain.Concept, de
 				return nil, nil, err
 			}
 		}
-		results = append(results, change{c.ID, action})
+		results = append(results, ChangeResult{c.ID, action})
 	}
 	return next, results, nil
 }
 
-func saveSession(ctx context.Context, tx *sqlite.Tx, in sessionInput, dry bool, now string) (sessionResult, error) {
-	r := sessionResult{Preview: dry}
+func saveSession(ctx context.Context, tx *sqlite.Tx, in sessionInput, dry bool, now string) (SessionResult, error) {
+	r := SessionResult{Preview: dry}
 	var old domain.Session
 	var err error
 	if in.ID != "" {

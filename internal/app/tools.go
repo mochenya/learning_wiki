@@ -103,9 +103,9 @@ func (s *Service) Call(ctx context.Context, name string, raw json.RawMessage, dr
 			if err = json.Unmarshal(raw, &in); err != nil {
 				return err
 			}
-			var results []change
+			var results []ChangeResult
 			_, results, err = saveConcepts(ctx, tx, in.Concepts, false, now)
-			out = map[string]any{"results": results}
+			out = ConceptBatchResult{Results: results}
 		case "upsert_session":
 			var in sessionInput
 			if err = json.Unmarshal(raw, &in); err != nil {

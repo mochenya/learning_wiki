@@ -56,13 +56,14 @@ type query struct {
 	Limit                              int
 }
 
-type page[T any] struct {
-	Items  []T    `json:"items"`
-	Cursor string `json:"next_cursor,omitempty"`
+// Page 表示游标分页响应。
+type Page[T any] struct {
+	Items      []T    `json:"items" doc:"当前页数据列表"`
+	NextCursor string `json:"next_cursor,omitempty" doc:"下一页不透明游标，末页时省略"`
 }
 
-func paginate[T any](all []T, q query) (page[T], error) {
-	p := page[T]{Items: []T{}}
+func paginate[T any](all []T, q query) (Page[T], error) {
+	p := Page[T]{Items: []T{}}
 	offset := 0
 	if q.Cursor != "" {
 		b, err := base64.RawURLEncoding.DecodeString(q.Cursor)
@@ -81,7 +82,7 @@ func paginate[T any](all []T, q query) (page[T], error) {
 	end := min(offset+q.Limit, len(all))
 	p.Items = all[offset:end]
 	if end < len(all) {
-		p.Cursor = base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(end)))
+		p.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(end)))
 	}
 	return p, nil
 }
@@ -198,24 +199,25 @@ func filterTimeline(all []domain.Session, q query, g domain.Graph) ([]domain.Ses
 	return result, nil
 }
 
-type doubtSummary struct {
-	ID         string             `json:"session_id"`
-	Title      string             `json:"session_title"`
-	Doubt      domain.Doubt       `json:"doubt"`
-	Expression *domain.Expression `json:"expression,omitempty"`
+// DoubtSummary 描述 list_doubts 返回的疑惑条目及其引用的表达。
+type DoubtSummary struct {
+	SessionID    string             `json:"session_id" doc:"所属学习会话 Wiki ID"`
+	SessionTitle string             `json:"session_title" doc:"所属学习会话标题"`
+	Doubt        domain.Doubt       `json:"doubt" doc:"疑惑明细（保留原会话局部 ID）"`
+	Expression   *domain.Expression `json:"expression,omitempty" doc:"doubt.ref 指向的对应用户表达（存在引用时返回）"`
 }
 
-func listDoubts(list []domain.Session, q query) (page[doubtSummary], error) {
+func listDoubts(list []domain.Session, q query) (Page[DoubtSummary], error) {
 	if q.Status == nil {
 		q.Status = []string{"unresolved", "partial"}
 	}
-	var out []doubtSummary
+	var out []DoubtSummary
 	for _, s := range list {
 		for _, d := range s.Doubts {
 			if !slices.Contains(q.Status, d.Status) {
 				continue
 			}
-			row := doubtSummary{s.ID, s.Title, d, nil}
+			row := DoubtSummary{s.ID, s.Title, d, nil}
 			for _, e := range s.Expressions {
 				if e.ID == d.Ref {
 					row.Expression = &e

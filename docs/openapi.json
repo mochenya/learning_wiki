@@ -1,0 +1,3356 @@
+{
+  "components": {
+    "schemas": {
+      "AccessLog": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "description": "请求身份：anonymous 或 admin",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "访问时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "自增访问日志序号",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ip": {
+            "description": "客户端真实 IP",
+            "type": "string"
+          },
+          "method": {
+            "description": "HTTP 方法",
+            "type": "string"
+          },
+          "path": {
+            "description": "访问的 API 路径",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "管理员请求时关联的会话 ID",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP 响应状态码",
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_agent": {
+            "description": "请求 User-Agent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ip",
+          "actor",
+          "method",
+          "path",
+          "status",
+          "user_agent",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AuthEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "事件时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "description": "非敏感的变更摘要（不含任何凭据）",
+            "type": "string"
+          },
+          "event": {
+            "description": "事件类型：login_ok、login_fail、logout、kick 或 settings_updated",
+            "type": "string"
+          },
+          "id": {
+            "description": "自增事件序号",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ip": {
+            "description": "触发事件的客户端真实 IP",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "关联的 Web 会话 ID",
+            "type": "string"
+          },
+          "user_agent": {
+            "description": "请求 User-Agent（截断至 256 字符）",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "ip",
+          "user_agent",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AuthSessionListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "按最近活跃倒序排列的有效设备会话列表",
+            "items": {
+              "$ref": "#/components/schemas/WebSession"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ChangeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "实际执行结果：created、updated 或 unchanged",
+            "type": "string"
+          },
+          "id": {
+            "description": "目标记录稳定 ID",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "ConceptBatchResult": {
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "description": "按请求顺序返回的每条概念处理结果",
+            "items": {
+              "$ref": "#/components/schemas/ChangeResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "ConceptDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "description": "同义名与常用英文别名，用于检索和防重",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "body": {
+            "description": "Markdown 专题正文，跨会话出现综合价值时维护",
+            "type": "string"
+          },
+          "children": {
+            "description": "直接下属子概念列表",
+            "items": {
+              "$ref": "#/components/schemas/ConceptSummary"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "服务端维护的记录创建时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "概念稳定可读 slug，改名时不变",
+            "type": "string"
+          },
+          "level": {
+            "description": "概念层级：domain（顶层领域）或 topic（下属专题）",
+            "type": "string"
+          },
+          "parent_ids": {
+            "description": "父级概念 ID 列表（多父级 DAG；domain 必为空）",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "related": {
+            "description": "从真实会话直接共现推导的横向相关概念",
+            "items": {
+              "$ref": "#/components/schemas/RelatedConcept"
+            },
+            "type": "array"
+          },
+          "session_count": {
+            "description": "包含后代概念并按会话去重聚合的关联会话总数",
+            "format": "int64",
+            "type": "integer"
+          },
+          "summary": {
+            "description": "一句话界定概念范围",
+            "type": "string"
+          },
+          "title": {
+            "description": "概念可读名称",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "服务端维护的最近更新时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "children",
+          "session_count",
+          "related",
+          "id",
+          "title",
+          "level",
+          "parent_ids",
+          "aliases",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ConceptSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "概念稳定 slug ID",
+            "type": "string"
+          },
+          "level": {
+            "description": "概念层级（domain 或 topic）",
+            "type": "string"
+          },
+          "parent_ids": {
+            "description": "直接父级概念 ID 列表（可多父级）",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "概念名称",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "level",
+          "parent_ids"
+        ],
+        "type": "object"
+      },
+      "ConceptTreeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "去重概念节点列表，前端按 parent_ids 构建多父级树",
+            "items": {
+              "$ref": "#/components/schemas/ConceptSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "Config": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ConfigAuthStruct"
+          },
+          "mode": {
+            "description": "运行模式：local（本地 SQLite）或 remote（远程 MCP）",
+            "type": "string"
+          },
+          "remote": {
+            "$ref": "#/components/schemas/ConfigRemoteStruct"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ConfigServerStruct"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/ConfigStorageStruct"
+          },
+          "web": {
+            "$ref": "#/components/schemas/WebConfig"
+          }
+        },
+        "type": "object"
+      },
+      "ConfigAuthStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "oauth": {
+            "$ref": "#/components/schemas/OAuthConfig"
+          },
+          "token_env": {
+            "description": "读取静态凭据的环境变量名（与 token_file 互斥）",
+            "type": "string"
+          },
+          "token_file": {
+            "description": "读取静态凭据的 0600 文件路径（与 token_env 互斥）",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ConfigRemoteStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "远程 MCP 服务地址（remote 模式）",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ConfigServerStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "listen": {
+            "description": "常驻服务监听地址，默认 127.0.0.1:8765",
+            "type": "string"
+          },
+          "public_url": {
+            "description": "对外暴露的规范 HTTPS 地址，用于同源校验、Secure Cookie 与 OAuth aud",
+            "type": "string"
+          },
+          "tls_cert_file": {
+            "description": "直连公网时的 TLS 证书文件路径",
+            "type": "string"
+          },
+          "tls_key_file": {
+            "description": "直连公网时的 TLS 私钥文件路径",
+            "type": "string"
+          },
+          "trusted_proxies": {
+            "description": "受信任反代 IP 或 CIDR 白名单，仅命中时读取 X-Real-IP / X-Forwarded-For",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ConfigStorageStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "本地 SQLite 学习库文件路径（local 模式）",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ContextResult": {
+        "additionalProperties": false,
+        "properties": {
+          "concepts": {
+            "description": "精简概念目录（含命中会话概念及必要父级）",
+            "items": {
+              "$ref": "#/components/schemas/ConceptSummary"
+            },
+            "type": "array"
+          },
+          "concepts_truncated": {
+            "description": "为 true 表示概念库中仍有未返回的节点",
+            "type": "boolean"
+          },
+          "sessions": {
+            "description": "按问题相关性排序的会话概览",
+            "items": {
+              "$ref": "#/components/schemas/SessionSummary"
+            },
+            "type": "array"
+          },
+          "source_sessions": {
+            "description": "与请求来源定位符匹配的同对话候选主线",
+            "items": {
+              "$ref": "#/components/schemas/SessionRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "source_sessions",
+          "concepts",
+          "concepts_truncated"
+        ],
+        "type": "object"
+      },
+      "DoctorResult": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "description": "诊断结论或失败原因",
+            "type": "string"
+          },
+          "mode": {
+            "description": "被检查的运行模式（local 或 remote）",
+            "type": "string"
+          },
+          "ok": {
+            "description": "诊断检查是否通过",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "mode",
+          "message"
+        ],
+        "type": "object"
+      },
+      "Doubt": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "本场会话内稳定的疑惑局部 ID",
+            "type": "string"
+          },
+          "point": {
+            "description": "具体卡点或疑惑问题",
+            "type": "string"
+          },
+          "ref": {
+            "description": "指向本场 user_expressions[].id 的依据引用",
+            "type": "string"
+          },
+          "resolution": {
+            "description": "客观说明谁做了什么回应，不替用户宣称已掌握",
+            "type": "string"
+          },
+          "status": {
+            "description": "疑惑状态：unresolved、partial、resolved 或 unknown（AI 已答但未见用户反馈）",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "point",
+          "status"
+        ],
+        "type": "object"
+      },
+      "DoubtSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "doubt": {
+            "$ref": "#/components/schemas/Doubt",
+            "description": "疑惑明细（保留原会话局部 ID）"
+          },
+          "expression": {
+            "$ref": "#/components/schemas/Expression",
+            "description": "doubt.ref 指向的对应用户表达（存在引用时返回）"
+          },
+          "session_id": {
+            "description": "所属学习会话 Wiki ID",
+            "type": "string"
+          },
+          "session_title": {
+            "description": "所属学习会话标题",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "session_title",
+          "doubt"
+        ],
+        "type": "object"
+      },
+      "Expression": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "本场会话内稳定的表达局部 ID，供 doubt.ref 引用",
+            "type": "string"
+          },
+          "kind": {
+            "description": "可观察的表达行为类型（restatement、reasoning、prediction、challenge、revision 等）",
+            "type": "string"
+          },
+          "statement": {
+            "description": "经语言整理但语义保真的第一人称用户表达，保留原有误判与不确定语气",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "statement"
+        ],
+        "type": "object"
+      },
+      "Link": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "直接关联的概念稳定 slug ID",
+            "type": "string"
+          },
+          "note": {
+            "description": "本次会话切入该概念的角度说明",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "LocalBackupBody": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "目标快照路径，文件已存在时拒绝覆盖",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "LocalConfigBody": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/Config",
+            "description": "脱敏后的配置内容（仅包含凭据环境变量名或文件路径）"
+          },
+          "path": {
+            "description": "当前生效的 config.toml 绝对路径",
+            "type": "string"
+          },
+          "restart_required": {
+            "description": "保存后为 true，提示监听地址、存储路径等启动项需重启生效",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "config"
+        ],
+        "type": "object"
+      },
+      "LoginBody": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "与服务端 LEARNINGWIKI_TOKEN 一致的静态访问密钥",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "LoginResultBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "description": "会话过期时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "本次登录创建的有状态设备会话 ID（ws_ 前缀）",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "MetaBody": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_anonymous": {
+            "description": "站点当前是否允许匿名只读访问",
+            "type": "boolean"
+          },
+          "authenticated": {
+            "description": "当前请求是否已通过管理员会话 Cookie 鉴权",
+            "type": "boolean"
+          },
+          "can_login": {
+            "description": "服务端是否已配置静态密钥以支持 POST /api/v1/auth/login",
+            "type": "boolean"
+          },
+          "can_manage_config": {
+            "description": "仅本机回环模式且已登录时为 true，前端据此显示本机配置管理页",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "当前后端数据模式（local 或 remote），仅管理员登录后返回",
+            "type": "string"
+          },
+          "read_only": {
+            "description": "为 true 表示处于匿名只读态（未登录且已开启匿名访问）",
+            "type": "boolean"
+          },
+          "site_subtitle": {
+            "description": "站点副标题",
+            "type": "string"
+          },
+          "site_title": {
+            "description": "站点展示标题",
+            "type": "string"
+          },
+          "version": {
+            "description": "程序构建版本，仅管理员登录后返回",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authenticated",
+          "read_only",
+          "allow_anonymous",
+          "can_login",
+          "can_manage_config",
+          "site_title",
+          "site_subtitle"
+        ],
+        "type": "object"
+      },
+      "OAuthConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_subjects": {
+            "description": "允许访问本知识库的个人账号 sub 白名单",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "description": "是否启用 OAuth 2.1 资源服务器模式",
+            "type": "boolean"
+          },
+          "issuer": {
+            "description": "外部授权服务器（IdP）规范 issuer URL",
+            "type": "string"
+          },
+          "jwks_url": {
+            "description": "可选 JWKS 地址，留空自动按 RFC 8414 / OIDC 发现",
+            "type": "string"
+          },
+          "required_scopes": {
+            "description": "可选 JWT 必须包含的 scope 列表",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PageAccessLog": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "当前页日志条目",
+            "items": {
+              "$ref": "#/components/schemas/AccessLog"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "下一页不透明游标，末页时省略",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PageAuthEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "当前页日志条目",
+            "items": {
+              "$ref": "#/components/schemas/AuthEvent"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "下一页不透明游标，末页时省略",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PageConceptSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/ConceptSummary"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "下一页不透明游标，末页时省略",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PageDoubtSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/DoubtSummary"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "下一页不透明游标，末页时省略",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PageSessionSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/SessionSummary"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "下一页不透明游标，末页时省略",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ProblemError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "稳定的机器可读业务错误码",
+            "type": "string"
+          },
+          "field": {
+            "description": "触发校验失败或冲突的具体字段路径",
+            "type": "string"
+          },
+          "hint": {
+            "description": "建议的修复方向或下一步操作",
+            "type": "string"
+          },
+          "message": {
+            "description": "面向调用方的简短错误说明",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "RelatedConcept": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "同时直接关联两者的不同学习会话数",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "共现概念 ID",
+            "type": "string"
+          },
+          "title": {
+            "description": "共现概念名称",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "count"
+        ],
+        "type": "object"
+      },
+      "RevokeOtherSessionsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "revoked": {
+            "description": "实际注销的设备会话数量",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked"
+        ],
+        "type": "object"
+      },
+      "Session": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_covered_range": {
+            "description": "AI 在本次讨论中展开讲解的主题范围（不代表用户已掌握）",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "concepts": {
+            "description": "本次会话直接关联的专题概念",
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "服务端维护的记录创建时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "doubts": {
+            "description": "有对话依据的卡点与疑惑记录",
+            "items": {
+              "$ref": "#/components/schemas/Doubt"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "学习会话稳定 Wiki ID",
+            "type": "string"
+          },
+          "recap": {
+            "description": "客观概述本次学习主线的推进过程",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source",
+            "description": "外部对话来源信息"
+          },
+          "started_at": {
+            "description": "已知的对话开始时间（RFC3339，未知时省略）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "description": "学习主线标题",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "服务端维护的最近更新时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_expressions": {
+            "description": "按发生顺序保留的用户关键表达（只追加不覆写历史）",
+            "items": {
+              "$ref": "#/components/schemas/Expression"
+            },
+            "type": "array"
+          },
+          "user_focus_range": {
+            "description": "用户真正追问和聚焦的局部问题范围",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "source",
+          "recap",
+          "ai_covered_range",
+          "user_focus_range",
+          "user_expressions",
+          "doubts",
+          "concepts",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "SessionRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "同来源候选会话 Wiki ID",
+            "type": "string"
+          },
+          "title": {
+            "description": "同来源候选会话标题",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "SessionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "实际执行结果：created、updated 或 unchanged",
+            "type": "string"
+          },
+          "changed_fields": {
+            "description": "dry_run 预览时发生变化的字段路径列表",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_concepts": {
+            "description": "本次联合创建实际新建的概念 ID 列表",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dry_run": {
+            "description": "为 true 表示仅回滚预览，未持久落库",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "目标记录稳定 ID",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "SessionSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_covered_range": {
+            "description": "AI 展开讲解的主题范围",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "同来源候选会话 Wiki ID",
+            "type": "string"
+          },
+          "open_doubts": {
+            "description": "整场 unresolved 与 partial 疑惑数（不含 unknown，为 0 不代表全部已解决）",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "已知对话开始时间（RFC3339，未知时省略）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "description": "同来源候选会话标题",
+            "type": "string"
+          },
+          "user_expressions": {
+            "description": "按相关性挑选的 0~2 条原有表达（恢复原顺序，不作为补丁底稿）",
+            "items": {
+              "$ref": "#/components/schemas/Thought"
+            },
+            "type": "array"
+          },
+          "user_focus_range": {
+            "description": "用户局部关注的焦点范围",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ai_covered_range",
+          "user_focus_range",
+          "user_expressions",
+          "open_doubts",
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "Settings": {
+        "additionalProperties": false,
+        "properties": {
+          "access_log_enabled": {
+            "description": "是否将 API 浏览请求写入 web_access_logs",
+            "type": "boolean"
+          },
+          "access_log_retention_days": {
+            "description": "访问日志保留天数（1~365，默认 30）",
+            "format": "int64",
+            "type": "integer"
+          },
+          "allow_anonymous": {
+            "description": "是否开启匿名只读访问（默认 false）",
+            "type": "boolean"
+          },
+          "hide_source_locator": {
+            "description": "匿名只读时是否隐藏 source.url 与 source.session_id（默认 true）",
+            "type": "boolean"
+          },
+          "robots_disallow": {
+            "description": "/robots.txt 是否禁止搜索引擎抓取（默认 true）",
+            "type": "boolean"
+          },
+          "session_ttl_days": {
+            "description": "管理员登录会话与 Cookie 有效天数（1~90，默认 14）",
+            "format": "int64",
+            "type": "integer"
+          },
+          "site_subtitle": {
+            "description": "站点副标题或简介",
+            "type": "string"
+          },
+          "site_title": {
+            "description": "站点展示标题",
+            "type": "string"
+          }
+        },
+        "required": [
+          "allow_anonymous",
+          "hide_source_locator",
+          "robots_disallow",
+          "session_ttl_days",
+          "site_title",
+          "site_subtitle",
+          "access_log_enabled",
+          "access_log_retention_days"
+        ],
+        "type": "object"
+      },
+      "SettingsPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "access_log_enabled": {
+            "description": "开关 API 访问日志记录",
+            "type": "boolean"
+          },
+          "access_log_retention_days": {
+            "description": "访问日志保留天数（1~365）",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "allow_anonymous": {
+            "description": "开关匿名只读访问",
+            "type": "boolean"
+          },
+          "hide_source_locator": {
+            "description": "开关匿名来源定位符脱敏",
+            "type": "boolean"
+          },
+          "robots_disallow": {
+            "description": "开关搜索引擎禁止抓取",
+            "type": "boolean"
+          },
+          "session_ttl_days": {
+            "description": "登录有效天数（1~90）",
+            "format": "int64",
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "site_subtitle": {
+            "description": "站点副标题（最多 200 字符）",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "site_title": {
+            "description": "站点标题（1~80 字符）",
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Source": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "description": "外部对话来源平台标识，如 chatgpt、codex",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "Agent 端外部线程 ID（匿名只读且启用脱敏时隐藏）",
+            "type": "string"
+          },
+          "url": {
+            "description": "网页端原始对话链接（匿名只读且启用脱敏时隐藏）",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "type": "object"
+      },
+      "Thought": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "表达行为类型",
+            "type": "string"
+          },
+          "statement": {
+            "description": "保留原发生顺序的关键表达片段",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "statement"
+        ],
+        "type": "object"
+      },
+      "WebConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false）",
+            "type": "boolean"
+          },
+          "state_path": {
+            "description": "可选自定义 web.db 路径，默认与学习库同目录",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WebSession": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "会话创建时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_ip": {
+            "description": "首次登录时的客户端真实 IP",
+            "type": "string"
+          },
+          "current": {
+            "description": "为 true 表示当前请求所使用的设备会话",
+            "type": "boolean"
+          },
+          "device_name": {
+            "description": "从 User-Agent 解析的浏览器与系统名称",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "服务端权威过期时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "对外展示的设备会话短 ID（ws_ 前缀），用于踢下线操作",
+            "type": "string"
+          },
+          "last_ip": {
+            "description": "最近一次活跃请求的客户端真实 IP",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "description": "最近活跃时间（5 分钟节流更新，IP 变更立即更新）",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "device_name",
+          "created_ip",
+          "last_ip",
+          "created_at",
+          "last_seen_at",
+          "expires_at"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Learning Wiki 浏览器端 Web API v1：复用共享用例、有状态设备会话、匿名只读开关与独立运行态存储。",
+    "title": "Learning Wiki Web API",
+    "version": "v1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "description": "按真实客户端 IP 限流（5 次/分钟）；成功后写入 web_sessions 并下发 HttpOnly + SameSite=Lax Cookie。",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResultBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "验证静态密钥并创建有状态设备会话 Cookie",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "description": "删除当前 web_sessions 记录并下发 Max-Age=-1 清空 lw_session Cookie。",
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "退出当前设备，立即在服务端与浏览器端失效会话",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions": {
+      "delete": {
+        "description": "需显式传 ?others=true 防误触，保留当前会话并注销其余全部设备。",
+        "operationId": "revoke-other-auth-sessions",
+        "parameters": [
+          {
+            "description": "必须显式传 true 以确认注销除当前外的全部会话",
+            "explode": false,
+            "in": "query",
+            "name": "others",
+            "required": true,
+            "schema": {
+              "description": "必须显式传 true 以确认注销除当前外的全部会话",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeOtherSessionsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "一键踢掉除当前设备外的全部会话",
+        "tags": [
+          "Auth"
+        ]
+      },
+      "get": {
+        "description": "仅管理员可访问；返回与当前主密钥指纹匹配的全部未过期设备，并标明 current=true。",
+        "operationId": "list-auth-sessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionListBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "列出全部活跃登录设备与 IP",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions/{id}": {
+      "delete": {
+        "description": "立即从 web_sessions 删除目标会话；若目标为当前设备，响应同时清空 lw_session Cookie。",
+        "operationId": "revoke-auth-session",
+        "parameters": [
+          {
+            "description": "对外展示的 Web 会话 ID（ws_ 前缀）",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "对外展示的 Web 会话 ID（ws_ 前缀）",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "踢掉指定登录设备，使其 Cookie 立即失效",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/concepts": {
+      "get": {
+        "description": "无 query 时浏览目录；有 query 时按 ID、标题与别名相关性排序。",
+        "operationId": "list-concepts",
+        "parameters": [
+          {
+            "description": "按 ID、标题或别名匹配",
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "description": "按 ID、标题或别名匹配",
+              "type": "string"
+            }
+          },
+          {
+            "description": "仅列指定父级的直接子概念",
+            "explode": false,
+            "in": "query",
+            "name": "parent_id",
+            "schema": {
+              "description": "仅列指定父级的直接子概念",
+              "type": "string"
+            }
+          },
+          {
+            "description": "概念层级（domain 或 topic）",
+            "explode": false,
+            "in": "query",
+            "name": "level",
+            "schema": {
+              "description": "概念层级（domain 或 topic）",
+              "enum": [
+                "domain",
+                "topic"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数（默认 20，上限 100）",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "每页条数（默认 20，上限 100）",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "上一页返回的 next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "上一页返回的 next_cursor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageConceptSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "检索或分页浏览概念目录",
+        "tags": [
+          "Wiki"
+        ]
+      },
+      "post": {
+        "description": "仅管理员可写（匿名只读返回 403 READ_ONLY）。整批事务原子提交，拒绝自环、环路和重复父级。",
+        "operationId": "upsert-concept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "description": "Create or patch concepts (supports batching a new domain and its child topics together). Check find_concepts first to avoid duplicates.",
+                "properties": {
+                  "concepts": {
+                    "items": {},
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "concepts"
+                ],
+                "title": "upsert_concept",
+                "type": "object"
+              }
+            }
+          },
+          "description": "批量创建或更新概念请求体",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptBatchResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "批量创建或修订概念节点",
+        "tags": [
+          "Wiki"
+        ]
+      }
+    },
+    "/api/v1/concepts/tree": {
+      "get": {
+        "description": "服务端自动翻页聚合全部概念，前端按 parent_ids 展开多父级树并避免复制子树。",
+        "operationId": "get-concept-tree",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptTreeBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "获取全量去重概念数组以构建多父级概念树",
+        "tags": [
+          "Wiki"
+        ]
+      }
+    },
+    "/api/v1/concepts/{id}": {
+      "get": {
+        "description": "包含 Markdown 正文、直接子概念列表、后代聚合去重后的会话总数及直接共现相关概念。",
+        "operationId": "get-concept",
+        "parameters": [
+          {
+            "description": "概念稳定 slug ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "概念稳定 slug ID",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "读取专题正文、直接子概念、聚合会话数与横向共现",
+        "tags": [
+          "Wiki"
+        ]
+      }
+    },
+    "/api/v1/context": {
+      "get": {
+        "description": "管理员已登录可直接调用；开启匿名只读时匿名访客可调用（受 IP 限流）。",
+        "operationId": "get-context",
+        "parameters": [
+          {
+            "description": "当前学习主题或检索词",
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "description": "当前学习主题或检索词",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "最多返回的相关会话数（默认 3，上限 10）",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "最多返回的相关会话数（默认 3，上限 10）",
+              "format": "int64",
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "外部对话平台（如 chatgpt、codex）",
+            "explode": false,
+            "in": "query",
+            "name": "provider",
+            "schema": {
+              "description": "外部对话平台（如 chatgpt、codex）",
+              "type": "string"
+            }
+          },
+          {
+            "description": "外部对话链接（需配合 provider）",
+            "explode": false,
+            "in": "query",
+            "name": "source_url",
+            "schema": {
+              "description": "外部对话链接（需配合 provider）",
+              "type": "string"
+            }
+          },
+          {
+            "description": "外部线程 ID（需配合 provider）",
+            "explode": false,
+            "in": "query",
+            "name": "source_session_id",
+            "schema": {
+              "description": "外部线程 ID（需配合 provider）",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "按当前问题召回相关历史记录与精简概念目录",
+        "tags": [
+          "Wiki"
+        ]
+      }
+    },
+    "/api/v1/doubts": {
+      "get": {
+        "description": "未传 status 时默认返回 unresolved 与 partial；unknown 需显式传参查询。",
+        "operationId": "list-doubts",
+        "parameters": [
+          {
+            "description": "按概念及其后代过滤",
+            "explode": false,
+            "in": "query",
+            "name": "concept_id",
+            "schema": {
+              "description": "按概念及其后代过滤",
+              "type": "string"
+            }
+          },
+          {
+            "description": "疑惑状态（可重复传参，如 unresolved、partial、resolved、unknown）",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "疑惑状态（可重复传参，如 unresolved、partial、resolved、unknown）",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "每页条数（默认 20，上限 100）",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "每页条数（默认 20，上限 100）",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "上一页返回的 next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "上一页返回的 next_cursor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDoubtSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "分页查询疑惑列表及其引用的用户表达",
+        "tags": [
+          "Wiki"
+        ]
+      }
+    },
+    "/api/v1/local/backup": {
+      "post": {
+        "description": "仅本机 local 模式支持；使用 VACUUM INTO 写入一致性快照，目标文件已存在时拒绝覆盖。",
+        "operationId": "local-backup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalBackupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalBackupBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "备份本地学习库到新文件",
+        "tags": [
+          "LocalAdmin"
+        ]
+      }
+    },
+    "/api/v1/local/config": {
+      "get": {
+        "description": "仅本机回环启动 learningwiki web 时注册，公网常驻模式不存在此路由。",
+        "operationId": "get-local-config",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalConfigBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "读取本机 config.toml 安全视图",
+        "tags": [
+          "LocalAdmin"
+        ]
+      },
+      "put": {
+        "description": "仅本机回环模式存在；复用 config.Save 校验与原子替换，不保存明文凭据。",
+        "operationId": "save-local-config",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Config"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalConfigBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "校验并原子写回本机 config.toml",
+        "tags": [
+          "LocalAdmin"
+        ]
+      }
+    },
+    "/api/v1/local/doctor": {
+      "get": {
+        "description": "仅本机回环模式存在；local 模式检查外键与 FTS5，remote 模式检查 MCP 握手。",
+        "operationId": "local-doctor",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "执行本机 SQLite 或远程连接诊断",
+        "tags": [
+          "LocalAdmin"
+        ]
+      }
+    },
+    "/api/v1/meta": {
+      "get": {
+        "description": "公开接口，供前端初始化页面状态；未登录时不暴露 mode 与程序版本。",
+        "operationId": "get-meta",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "获取当前站点能力、匿名开关与登录态元信息",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "description": "按 started_at（缺省回退 created_at）倒序返回游标分页结果；概念过滤包含后代并按会话去重。",
+        "operationId": "list-sessions",
+        "parameters": [
+          {
+            "description": "全文检索关键词",
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "description": "全文检索关键词",
+              "type": "string"
+            }
+          },
+          {
+            "description": "按概念及其后代过滤",
+            "explode": false,
+            "in": "query",
+            "name": "concept_id",
+            "schema": {
+              "description": "按概念及其后代过滤",
+              "type": "string"
+            }
+          },
+          {
+            "description": "外部对话平台",
+            "explode": false,
+            "in": "query",
+            "name": "provider",
+            "schema": {
+              "description": "外部对话平台",
+              "type": "string"
+            }
+          },
+          {
+            "description": "外部对话链接（需配合 provider）",
+            "explode": false,
+            "in": "query",
+            "name": "source_url",
+            "schema": {
+              "description": "外部对话链接（需配合 provider）",
+              "type": "string"
+            }
+          },
+          {
+            "description": "外部线程 ID（需配合 provider）",
+            "explode": false,
+            "in": "query",
+            "name": "source_session_id",
+            "schema": {
+              "description": "外部线程 ID（需配合 provider）",
+              "type": "string"
+            }
+          },
+          {
+            "description": "起始时间（RFC3339，含）",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "起始时间（RFC3339，含）",
+              "type": "string"
+            }
+          },
+          {
+            "description": "结束时间（RFC3339，不含）",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "结束时间（RFC3339，不含）",
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数（默认 20，上限 100）",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "每页条数（默认 20，上限 100）",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "上一页返回的 next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "上一页返回的 next_cursor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSessionSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "按时间线分页浏览学习会话概览",
+        "tags": [
+          "Wiki"
+        ]
+      },
+      "post": {
+        "description": "仅管理员可写（匿名只读返回 403 READ_ONLY）。请求体原始透传至共享 JSON Schema 校验引擎；省略 id 为新建（非幂等），传已有 id 为局部补丁。",
+        "operationId": "upsert-session",
+        "parameters": [
+          {
+            "description": "仅预览合并结果不落库（仅本地模式支持）",
+            "explode": false,
+            "in": "query",
+            "name": "dry_run",
+            "schema": {
+              "description": "仅预览合并结果不落库（仅本地模式支持）",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "description": "Record a learning segment or patch after get_session. Reuse known concepts, declare missing ones inline. Skip empty updates.",
+                "properties": {
+                  "ai_covered_range": {
+                    "description": "3-6 ordered topics AI covered; replaces list.",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "concepts": {
+                    "description": "1-4 core concepts; merges by ID.",
+                    "items": {},
+                    "type": "array"
+                  },
+                  "doubts": {
+                    "description": "0-3 evidenced doubts ([] if none); merges by ID.",
+                    "items": {},
+                    "type": "array"
+                  },
+                  "id": {
+                    "description": "Omit to create; existing wiki ID to patch changed fields.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "new_concepts": {
+                    "description": "Declare missing concepts, including parents. No edits or implicit links.",
+                    "items": {},
+                    "type": "array"
+                  },
+                  "recap": {
+                    "description": "1-2 sentences (40-100c): start, turn, landing.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "provider": {
+                        "description": "e.g. chatgpt, codex.",
+                        "pattern": "^[a-z][a-z0-9_-]*$",
+                        "type": "string"
+                      },
+                      "session_id": {
+                        "description": "External thread ID.",
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "url": {
+                        "description": "Known chat URL; omit if unknown.",
+                        "format": "uri",
+                        "pattern": "^https?://[^/ ]+",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "provider"
+                    ],
+                    "type": "object"
+                  },
+                  "started_at": {
+                    "description": "Known start (RFC3339+tz); omit if unsure.",
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "Specific problem (10-30c); no mastery claims.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "user_expressions": {
+                    "description": "Key user thoughts ([] if none); append-only by ID.",
+                    "items": {},
+                    "type": "array"
+                  },
+                  "user_focus_range": {
+                    "description": "1-4 user focus points; replaces list.",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "title": "upsert_session",
+                "type": "object"
+              }
+            }
+          },
+          "description": "新建或局部更新学习会话请求体",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "新建或局部更新学习会话",
+        "tags": [
+          "Wiki"
+        ]
+      }
+    },
+    "/api/v1/sessions/{id}": {
+      "get": {
+        "description": "匿名只读且 hide_source_locator=true 时仅保留 source.provider，隐藏 url 与 session_id；管理员登录返回完整字段。",
+        "operationId": "get-session",
+        "parameters": [
+          {
+            "description": "学习会话 Wiki ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "学习会话 Wiki ID",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "读取单条学习会话完整详情",
+        "tags": [
+          "Wiki"
+        ]
+      }
+    },
+    "/api/v1/web/logs/access": {
+      "get": {
+        "description": "仅管理员可访问；自动跳过静态资源、/api/v1/meta 与日志查询自身，按时间倒序游标分页。",
+        "operationId": "list-access-logs",
+        "parameters": [
+          {
+            "description": "访问身份过滤",
+            "explode": false,
+            "in": "query",
+            "name": "actor",
+            "schema": {
+              "description": "访问身份过滤",
+              "enum": [
+                "anonymous",
+                "admin"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "按客户端真实 IP 过滤",
+            "explode": false,
+            "in": "query",
+            "name": "ip",
+            "schema": {
+              "description": "按客户端真实 IP 过滤",
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数（默认 20，上限 100）",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "每页条数（默认 20，上限 100）",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "上一页返回的 next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "上一页返回的 next_cursor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAccessLog"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "分页查看 Web API 访问日志",
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
+    "/api/v1/web/logs/auth": {
+      "get": {
+        "description": "仅管理员可访问；记录 login_ok、login_fail、logout、kick 与 settings_updated。",
+        "operationId": "list-auth-events",
+        "parameters": [
+          {
+            "description": "事件类型过滤（login_ok、login_fail、logout、kick、settings_updated）",
+            "explode": false,
+            "in": "query",
+            "name": "event",
+            "schema": {
+              "description": "事件类型过滤（login_ok、login_fail、logout、kick、settings_updated）",
+              "type": "string"
+            }
+          },
+          {
+            "description": "按客户端真实 IP 过滤",
+            "explode": false,
+            "in": "query",
+            "name": "ip",
+            "schema": {
+              "description": "按客户端真实 IP 过滤",
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数（默认 20，上限 100）",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "每页条数（默认 20，上限 100）",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "上一页返回的 next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "上一页返回的 next_cursor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAuthEvent"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "分页查看安全审计事件",
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
+    "/api/v1/web/settings": {
+      "get": {
+        "description": "仅管理员可访问；从独立 web.db 读取，未持久化项回退到安全默认值。",
+        "operationId": "get-web-settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "读取当前生效的 Web 动态站点设置",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "patch": {
+        "description": "仅管理员可修改，立即生效无需重启服务；记录 settings_updated 审计事件。",
+        "operationId": "patch-web-settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "热更新白名单 Web 动态设置",
+        "tags": [
+          "Settings"
+        ]
+      }
+    }
+  }
+}
