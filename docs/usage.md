@@ -138,7 +138,7 @@ learningwiki session upsert --json < docs/examples/pod.create.json
 
 ## 配置
 
-使用 TOML 配置。用 `learningwiki config path` 查看配置文件位置，`learningwiki config show` 查看生效路径。配置文件按 `--config`、`LEARNINGWIKI_CONFIG`、系统默认值的顺序选择。
+使用 TOML 配置。用 `learningwiki config path` 查看配置文件位置，`learningwiki config show` 查看生效路径。配置文件按 `--config`、`LEARNINGWIKI_CONFIG`、系统默认值的顺序选择。完整可复制的注释模板见 [config.example.toml](config.example.toml)。
 
 | 平台 | 默认配置文件 | 默认数据库 |
 |---|---|---|

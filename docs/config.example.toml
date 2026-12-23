@@ -1,0 +1,84 @@
+# Learning Wiki 标准配置模板（TOML）
+#
+# 查找顺序：--config 参数 > LEARNINGWIKI_CONFIG 环境变量 > 系统默认目录：
+#   Linux:   ~/.config/learningwiki/config.toml
+#   macOS:   ~/Library/Application Support/learningwiki/config.toml
+#   Windows: %APPDATA%\learningwiki\config.toml
+#
+# 说明：
+#   - 本模板默认项可直接复制使用，默认对应本地模式（mode = "local"）。
+#   - 可选、互斥或仅特定场景需要的配置均已注释，按需取消注释并替换占位值。
+#   - 配置文件只保存环境变量名或文件路径，切勿写入明文 Token 或提交到仓库。
+#   - 完整部署、反向代理与客户端接入说明见 docs/usage.md。
+
+# 运行模式：local（访问本地 SQLite 学习库）或 remote（访问远程 MCP 服务）。
+mode = "local"
+
+[storage]
+# 仅 local 模式使用。留空时按系统默认路径存放：
+#   Linux:   ~/.local/share/learningwiki/learningwiki.db（支持 XDG_DATA_HOME）
+#   macOS:   ~/Library/Application Support/learningwiki/learningwiki.db
+#   Windows: %LOCALAPPDATA%\learningwiki\learningwiki.db
+# 路径支持 ~/；Windows 下建议使用单引号保留反斜杠，例如 'D:\data\learningwiki.db'。
+# path = "~/.local/share/learningwiki/learningwiki.db"
+
+[server]
+# 常驻 HTTP 服务监听地址（用于 learningwiki mcp http）。
+# 监听非回环地址时必须同时配置 tls_cert_file 与 tls_key_file。
+listen = "127.0.0.1:8765"
+
+# 对外暴露的规范 HTTPS 地址（无凭据、查询参数和 fragment；仅回环允许 HTTP）。
+# 启用 OAuth 2.1 时必填；公网反代下启用 Web UI 时强烈建议填写，用于同源校验与 Secure Cookie。
+# public_url = "https://wiki.example.com/mcp"
+
+# 直连公网时的 TLS 证书与私钥路径（两者必须同时配置或同时留空）。
+# 单机反向代理终止 TLS 时保持注释即可。
+# tls_cert_file = "/path/to/fullchain.pem"
+# tls_key_file = "/path/to/privkey.pem"
+
+# 受信任反向代理的 IP 或 CIDR 白名单。
+# 仅当直连来源命中白名单时，Web 服务才会读取 X-Real-IP / X-Forwarded-For 记录访客 IP。
+# trusted_proxies = ["127.0.0.1/32", "::1/128"]
+
+[auth]
+# 静态 Bearer Token 来源，token_env 与 token_file 互斥，二选一。
+# 两者都留空时默认读取环境变量 LEARNINGWIKI_TOKEN（可用 learningwiki auth generate 生成）。
+# 保持注释有助于启用下方 OAuth 2.1 时按需走纯 OAuth（未设环境变量不报错）或双轨模式（设了则同时支持）。
+# 显式取消注释 token_env 后，对应环境变量必须非空。
+# token_env = "LEARNINGWIKI_TOKEN"
+
+# 仅 Linux / macOS 支持：从仅本人可读（权限 0600）的普通文件读取静态 Token。
+# token_file = "~/.config/learningwiki/token"
+
+# OAuth 2.1 资源服务器（RS）配置：适配 ChatGPT / Gemini 网页版等不支持静态 Token 的客户端。
+# 仅 local 模式支持；远程 CLI（mode = "remote"）暂仅支持静态 Token。
+# [auth.oauth]
+# enabled = true
+# 外部 IdP（Authorization Server）的规范 issuer URL（HTTPS，仅回环允许 HTTP）。
+# issuer = "https://your-tenant.auth.example.com/"
+# 可选：JWKS 公钥集地址；留空时启动自动通过 issuer 的 RFC 8414 / OIDC 元数据发现。
+# jwks_url = ""
+# 必填：允许访问本知识库的个人账号 sub 白名单（单人系统核心权限边界）。
+# allowed_subjects = ["auth0|replace-with-your-sub"]
+# 可选：JWT 必须包含的 scope 列表（单项内不能含空白字符）；留空则不限制。
+# required_scopes = ["wiki"]
+
+[web]
+# 是否在执行 learningwiki mcp http 时同端口启用 Web UI 与 /api/v1/*（默认 false）。
+enabled = false
+
+# 可选：Web 运行态数据库（会话、动态设置、审计日志）路径，不能与 storage.path 相同。
+# 留空时默认与学习库同目录下的 web.db。
+# state_path = "~/.local/share/learningwiki/web.db"
+
+[log]
+# stderr 结构化运行日志级别与格式（绝不写入 stdout，也不输出凭据与学习正文）。
+# 可通过环境变量 LEARNINGWIKI_LOG_LEVEL / LEARNINGWIKI_LOG_FORMAT 临时覆盖。
+# 保持注释时：HTTP 服务默认 info + json；mcp stdio 默认仅输出 error 避免噪音。
+# level = "info"    # 可选：debug、info、warn、error
+# format = "json"   # 可选：json、text
+
+# 远程模式示例：个人电脑仅访问远端部署的 Learning Wiki 服务时，
+# 将顶部 mode 改为 "remote"，并取消下方配置注释（同时勿启用 auth.oauth）。
+# [remote]
+# url = "https://wiki.example.com/mcp"
