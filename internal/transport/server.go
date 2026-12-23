@@ -6,8 +6,10 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -60,6 +62,7 @@ func Handler(server *mcp.Server, token string) http.Handler {
 func NewHTTPHandler(ctx context.Context, server *mcp.Server, opts HTTPOptions) (http.Handler, error) {
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	mux := http.NewServeMux()
+	registerHealthRoutes(mux, opts.ReadyCheck)
 
 	var publicOrigin string
 	if opts.PublicURL != "" {
@@ -148,13 +151,47 @@ func originGuard(publicOrigin string, next http.Handler) http.Handler {
 	})
 }
 
-// ServeHTTP 校验配置后启动常驻服务，取消上下文时等待在途请求结束。
-func ServeHTTP(ctx context.Context, c config.Config, server *mcp.Server) error {
-	return ServeHTTPWithWeb(ctx, c, server, nil)
+const readyCheckTimeout = 2 * time.Second
+
+func writeHealthJSON(w http.ResponseWriter, r *http.Request, status int, body []byte) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(body)
+	}
 }
 
-// ServeHTTPWithWeb 在同一端口启动 MCP HTTP 服务并按需挂载 Web 入口。
-func ServeHTTPWithWeb(ctx context.Context, c config.Config, server *mcp.Server, webHandler http.Handler) error {
+// registerHealthRoutes 在最外层 mux 挂载无鉴权探针，绕开 /mcp 鉴权与 Web 中间件。
+func registerHealthRoutes(mux *http.ServeMux, readyCheck func(context.Context) error) {
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
+	okBody := []byte(`{"status":"ok"}`)
+	unavailableBody := []byte(`{"status":"unavailable"}`)
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		writeHealthJSON(w, r, http.StatusOK, okBody)
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		if readyCheck != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), readyCheckTimeout)
+			defer cancel()
+			if err := readyCheck(ctx); err != nil {
+				logger.ErrorContext(ctx, "readiness check failed", "error", err.Error())
+				writeHealthJSON(w, r, http.StatusServiceUnavailable, unavailableBody)
+				return
+			}
+		}
+		writeHealthJSON(w, r, http.StatusOK, okBody)
+	})
+}
+
+// ServeHTTP 校验配置后启动常驻服务，取消上下文时等待在途请求结束。
+func ServeHTTP(ctx context.Context, c config.Config, server *mcp.Server) error {
+	return ServeHTTPWithWeb(ctx, c, server, nil, nil)
+}
+
+// ServeHTTPWithWeb 在同一端口启动 MCP HTTP 服务并按需挂载 Web 入口与就绪探针。
+func ServeHTTPWithWeb(ctx context.Context, c config.Config, server *mcp.Server, webHandler http.Handler, readyCheck func(context.Context) error) error {
 	if err := c.CheckListener(); err != nil {
 		return err
 	}
@@ -172,6 +209,7 @@ func ServeHTTPWithWeb(ctx context.Context, c config.Config, server *mcp.Server, 
 		PublicURL:   c.Server.PublicURL,
 		OAuth:       c.Auth.OAuth,
 		WebHandler:  webHandler,
+		ReadyCheck:  readyCheck,
 	})
 	if err != nil {
 		return err

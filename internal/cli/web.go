@@ -70,9 +70,9 @@ func (a *cliLocalAdmin) Backup(ctx context.Context, dst string) error {
 	return a.db.Backup(ctx, dst)
 }
 
-func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service) error {
+func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, db *sqlite.Store) error {
 	if !cfg.Web.Enabled {
-		return transport.ServeHTTP(ctx, cfg, transport.Server(service))
+		return transport.ServeHTTPWithWeb(ctx, cfg, transport.Server(service), nil, db.Ping)
 	}
 	statePath, err := cfg.WebStatePath()
 	if err != nil {
@@ -107,7 +107,16 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service) 
 	if err != nil {
 		return err
 	}
-	return transport.ServeHTTPWithWeb(ctx, cfg, transport.Server(service), webHandler)
+	readyCheck := func(ctx context.Context) error {
+		if err := db.Ping(ctx); err != nil {
+			return fmt.Errorf("学习库不可用: %w", err)
+		}
+		if err := state.Ping(ctx); err != nil {
+			return fmt.Errorf("Web 状态库不可用: %w", err)
+		}
+		return nil
+	}
+	return transport.ServeHTTPWithWeb(ctx, cfg, transport.Server(service), webHandler, readyCheck)
 }
 
 func runWebCommand(

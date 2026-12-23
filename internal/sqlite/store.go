@@ -97,6 +97,12 @@ func Open(ctx context.Context, path string, init bool) (*Store, error) {
 // Close 释放连接池，不删除数据库文件。
 func (s *Store) Close() error { return s.db.Close() }
 
+// Ping 执行轻量级查询确认学习库当前可访问，适合高频就绪探针。
+func (s *Store) Ping(ctx context.Context) error {
+	var ok int
+	return s.db.QueryRowContext(ctx, "SELECT 1").Scan(&ok)
+}
+
 // Check 验证外键约束与全文索引是否可用。
 func (s *Store) Check(ctx context.Context) error {
 	var ok int

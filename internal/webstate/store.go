@@ -282,6 +282,12 @@ func Open(ctx context.Context, path string) (*Store, error) {
 // Close 关闭底层数据库连接池。
 func (s *Store) Close() error { return s.db.Close() }
 
+// Ping 执行轻量级查询确认 Web 状态库当前可访问，适合高频就绪探针。
+func (s *Store) Ping(ctx context.Context) error {
+	var ok int
+	return s.db.QueryRowContext(ctx, "SELECT 1").Scan(&ok)
+}
+
 // GetSettings 读取当前生效的 Web 动态设置，未持久化项回退到默认值。
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 	out := DefaultSettings()

@@ -40,6 +40,8 @@ type HTTPOptions struct {
 	HTTPClient *http.Client
 	// WebHandler 非空时挂载在根路径，与 /mcp 及 /.well-known/* 共用同一端口。
 	WebHandler http.Handler
+	// ReadyCheck 非空时由 GET /readyz 调用；返回非 nil 错误时响应 503，不暴露错误详情。
+	ReadyCheck func(context.Context) error
 }
 
 type jwtVerifier struct {

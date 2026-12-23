@@ -172,7 +172,7 @@ enabled = true
 
 可用 `[storage]` 下的 `path` 覆盖数据库路径；Web 会话、热更新站点设置和访问记录独立存放在同目录的 `web.db`（也可用 `[web] state_path` 自定义）。`learningwiki auth generate` 生成一次可复制的 `lw_` 前缀随机凭据，随机部分使用 32 字节安全随机数做 Base64URL 编码。生成不自动修改当前凭据。通过服务环境注入 Token，或改用 `[auth]` 下的 `token_file` 指向受限文件。两种来源互斥，默认读 `LEARNINGWIKI_TOKEN`。配置仅记录变量名或路径。不要把值放入 URL、命令行参数、仓库或日志。
 
-`learningwiki mcp http` 在 `/mcp` 提供 Streamable HTTP；启用 `[web] enabled = true` 时同时在根路径提供 Web API v1 与站点入口。推荐单机反代链路为
+`learningwiki mcp http` 在 `/mcp` 提供 Streamable HTTP；启用 `[web] enabled = true` 时同时在根路径提供 Web API v1 与站点入口。同时在同一端口提供无鉴权探针：`GET /healthz`（进程存活，不查数据库）与 `GET /readyz`（2 秒超时下检查 `learningwiki.db`，启用 Web 时一并检查 `web.db`，失败返回 `503` 且仅在 `stderr` 记录错误原因，不暴露内部细节）。推荐单机反代链路为
 
 ```text
 https://wiki.example.com/      → 反向代理 → http://127.0.0.1:8765/      （Web UI 与 /api/v1/*）

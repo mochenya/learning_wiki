@@ -225,7 +225,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		case "stdio":
 			return transport.Server(service).Run(ctx, &mcp.StdioTransport{})
 		case "http":
-			return serveMCPHTTP(ctx, cfg, service)
+			return serveMCPHTTP(ctx, cfg, service, db)
 		}
 		backend = service
 	}
