@@ -18,6 +18,7 @@ import (
 	"learningwiki/internal/transport"
 	"learningwiki/internal/web"
 	"learningwiki/internal/webstate"
+	"learningwiki/internal/webui"
 )
 
 type cliLocalAdmin struct {
@@ -101,6 +102,7 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service) 
 		ForceSecureCookie: cfg.Server.Cert != "" || strings.HasPrefix(strings.ToLower(cfg.Server.PublicURL), "https://"),
 		LocalMode:         false,
 		LocalAdmin:        nil,
+		StaticFS:          webui.FS(),
 	})
 	if err != nil {
 		return err
@@ -185,6 +187,7 @@ func runWebCommand(
 		ForceSecureCookie: cfg.Server.Cert != "",
 		LocalMode:         isLoopback,
 		LocalAdmin:        localAdmin,
+		StaticFS:          webui.FS(),
 	})
 	if err != nil {
 		return err

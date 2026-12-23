@@ -47,10 +47,14 @@ Windows 建议先关闭使用同一程序的 MCP 服务。若无法直接替换�
 
 ## 从源码构建
 
-在仓库根目录用 Go 1.26 或更高版本构建。推荐使用 GNU Make 和 POSIX shell，安装了 Git 时会自动写入版本信息。首次运行 `init` 会创建配置和空库，已有配置为 remote 时无需初始化。
+在仓库根目录用 Go 1.26 或更高版本构建（如需内嵌完整 Web 前端，还需 Node.js 24+ 与 pnpm）。推荐使用 GNU Make 和 POSIX shell，安装了 Git 时会自动写入版本信息。首次运行 `init` 会创建配置和空库，已有配置为 remote 时无需初始化。
 
 ```bash
+# 仅构建纯 Go 二进制（Web 入口回退占位页）
 make build
+# 构建前端并生成内嵌完整 Web UI 的单二进制
+pnpm --dir web install --frozen-lockfile
+make build-all
 ./bin/learningwiki version --verbose
 ./bin/learningwiki init
 ./bin/learningwiki doctor
@@ -259,4 +263,5 @@ learningwiki web --listen 127.0.0.1:8766 --no-open
 
 - 默认绑定 `127.0.0.1:0` 自动分配空闲端口，并在内存中签发 60 秒有效、仅限使用一次的本地登录码（`/auth/local?code=...`），自动拉起默认浏览器兑换 `HttpOnly` 会话 Cookie 后跳转首页。
 - 纯本机回环直连模式下自动忽略转发头、自动解锁本机 `config.toml` 可视化读写与诊断/备份接口（`/api/v1/local/*`），并可直接访问 `/docs`（Scalar 交互式文档）与 `/openapi.json`；公网 `mcp http` 模式不注册 `/auth/local` 与 `/api/v1/local/*`，且 `/docs` 与 `/openapi.json` 需管理员登录后才可访问。
+- 前端本地开发联调时，先启动 `learningwiki web --listen 127.0.0.1:8766 --no-open`，再运行 `pnpm --dir web dev`（Vite 默认将 `/api`、`/auth` 代理到 `127.0.0.1:8766`，保持同源 Cookie 与 Origin 防护一致）。
 - 完整接口契约与匿名只读配置见 [Web API v1](web-api.md) 与 [OpenAPI 3.1](openapi.json)。

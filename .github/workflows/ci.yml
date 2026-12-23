@@ -26,10 +26,32 @@ jobs:
           go-version: stable
           check-latest: true
 
-      - name: Vet and test
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Verify OpenAPI TypeScript contract sync
+        run: |
+          make web-api
+          git diff --exit-code web/src/api/schema.d.ts
+
+      - name: Check frontend
+        run: make web-check
+
+      - name: Build frontend
+        run: make web-build
+
+      - name: Vet and test Go
         run: make check
 
-      - name: Build
+      - name: Build binary
         run: make build
 
       - name: Check binary

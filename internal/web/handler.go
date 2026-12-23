@@ -336,12 +336,19 @@ func (h *Handler) handleNoRoute(c *gin.Context) {
 		clean := strings.TrimPrefix(path.Clean("/"+p), "/")
 		if clean != "" {
 			if info, err := fs.Stat(h.opts.StaticFS, clean); err == nil && !info.IsDir() {
+				// Vite 产出的 /assets/* 文件名包含内容哈希，可长期强缓存；其余入口文件禁止强缓存。
+				if strings.HasPrefix(clean, "assets/") {
+					c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					c.Header("Cache-Control", "no-cache")
+				}
 				http.FileServerFS(h.opts.StaticFS).ServeHTTP(c.Writer, c.Request)
 				return
 			}
 		}
 		if data, err := fs.ReadFile(h.opts.StaticFS, "index.html"); err == nil {
 			c.Header("Content-Type", "text/html; charset=utf-8")
+			c.Header("Cache-Control", "no-cache")
 			c.Status(http.StatusOK)
 			if c.Request.Method == http.MethodGet {
 				_, _ = c.Writer.Write(data)

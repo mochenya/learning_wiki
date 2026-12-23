@@ -90,7 +90,7 @@ Web 端使用**有状态 Session + `HttpOnly` Cookie（`lw_session`）**：
 - `GET /docs`：内置 Scalar 交互式 API 调试页。
 - **文档访问控制**：`/docs`、`/openapi*`、`/schemas/*` 仅在**本机回环模式**或**管理员登录后**可访问；公网未登录请求统一返回 `401 UNAUTHORIZED`。
 - `GET /robots.txt`：按 `web_settings.robots_disallow` 返回 `Disallow: /` 或 `Allow: /`。
-- `GET /`：当前返回极简就绪占位页，后续接入嵌入式前端静态产物。
+- `GET /`：默认提供通过 `internal/webui` 内嵌的 SPA 前端静态产物（`/assets/*` 带内容哈希返回 `immutable` 长期缓存，入口与 SPA 历史路由回退返回 `index.html` 且带 `Cache-Control: no-cache`）；纯 Go 构建未生成前端产物时自动回退至极简就绪占位页。
 
 ## 统一错误响应与状态码映射
 

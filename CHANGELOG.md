@@ -7,6 +7,7 @@
 ### 新增
 
 - 新增基于 Gin + Huma v2 的 Web API v1（`/api/v1/*`）、自动生成的 OpenAPI 3.1（`/openapi.json`、`docs/openapi.json`）与 Scalar 调试页（`/docs`）、标准库 `log/slog` 结构化日志、独立运行态库 `web.db`（有状态会话与设备管理、热更新站点设置、匿名只读开关与来源脱敏、受信任反代真实 IP 审计与访问日志），新增本机 `learningwiki web` 命令并支持在 `learningwiki mcp http` 中按 `[web] enabled = true` 共端口挂载。
+- 新增内嵌单二进制的 Web 前端界面（`web/`：pnpm + Vite + React 19 + TypeScript + Tailwind CSS v4 + TanStack Query/Router + Oxlint/Oxfmt）：提供图版封面登录页（支持密钥登录、设备备注与受控匿名只读入口）、纯左侧导航栏、可交互多父级知识图谱与右侧详情抽屉、学习记录四层详情、疑惑追踪、全局 `⌘K` 搜索、独立安全审计与访问日志页，以及分类站点/设备/本机配置与运维设置页。
 
 ## [0.1.2] - 2026-12-22
 

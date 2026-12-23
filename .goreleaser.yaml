@@ -2,6 +2,10 @@ version: 2
 project_name: learningwiki
 dist: dist/release
 
+before:
+  hooks:
+    - make web-build
+
 builds:
   - main: ./cmd/learningwiki
     binary: learningwiki

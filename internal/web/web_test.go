@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"learningwiki/internal/app"
@@ -613,14 +614,19 @@ func TestDocsGuardOpenAPISyncAndPanicRecovery(t *testing.T) {
 	}
 	assertOpenAPIContract(t, generated)
 
-	// 验证 query 数组枚举参数在运行时同时支持合法多值与拒绝非法枚举。
+	// 验证 query 数组枚举参数在运行时同时支持重复传参（status=a&status=b）与拒绝非法枚举。
+	// 先写入一条含 partial 疑惑的会话，按 unresolved + partial 重复传参必须命中第二项。
+	doubtSeed := `{"title":"验证重复状态筛选","source":{"provider":"codex"},"recap":"验证多状态查询参数解析。","ai_covered_range":["参数解析"],"user_focus_range":["多值筛选"],"user_expressions":[],"doubts":[{"id":"d1","point":"多值 status 是否全部生效？","status":"partial"}],"concepts":[{"id":"kubernetes-pod"}]}`
+	if _, err := svc.Call(t.Context(), "upsert_session", []byte(doubtSeed), false); err != nil {
+		t.Fatalf("seed doubt session: %v", err)
+	}
 	rDoubtAuthOK := httptest.NewRequest("GET", "/api/v1/doubts?status=unresolved&status=partial", nil)
 	rDoubtAuthOK.Host = "wiki.example.com"
 	rDoubtAuthOK.AddCookie(cookie)
 	rrDoubtAuthOK := httptest.NewRecorder()
 	pub.ServeHTTP(rrDoubtAuthOK, rDoubtAuthOK)
-	if rrDoubtAuthOK.Code != http.StatusOK {
-		t.Fatalf("doubts valid statuses = %d %s", rrDoubtAuthOK.Code, rrDoubtAuthOK.Body.String())
+	if rrDoubtAuthOK.Code != http.StatusOK || !strings.Contains(rrDoubtAuthOK.Body.String(), `"status":"partial"`) {
+		t.Fatalf("doubts valid repeated statuses = %d %s", rrDoubtAuthOK.Code, rrDoubtAuthOK.Body.String())
 	}
 	rDoubtAuthBad := httptest.NewRequest("GET", "/api/v1/doubts?status=bogus", nil)
 	rDoubtAuthBad.Host = "wiki.example.com"
@@ -652,6 +658,36 @@ func TestDocsGuardOpenAPISyncAndPanicRecovery(t *testing.T) {
 	hPanic.ServeHTTP(rrPanic, rPanic)
 	if rrPanic.Code != http.StatusInternalServerError || !strings.Contains(rrPanic.Body.String(), "INTERNAL_ERROR") {
 		t.Fatalf("panic recovery = %d %s", rrPanic.Code, rrPanic.Body.String())
+	}
+
+	// 5. 静态资源缓存头与 SPA 历史路由回退。
+	staticFS := fstest.MapFS{
+		"index.html":           {Data: []byte("<!doctype html><html><body>SPA</body></html>")},
+		"assets/app-abc123.js": {Data: []byte("console.log('ok');")},
+	}
+	hStatic, err := NewHandler(Options{
+		Caller:    svc,
+		State:     ws,
+		Mode:      "local",
+		LocalMode: true,
+		StaticFS:  staticFS,
+	})
+	if err != nil {
+		t.Fatalf("NewHandler static: %v", err)
+	}
+	rAsset := httptest.NewRequest("GET", "/assets/app-abc123.js", nil)
+	rAsset.Host = "127.0.0.1:8766"
+	rrAsset := httptest.NewRecorder()
+	hStatic.ServeHTTP(rrAsset, rAsset)
+	if rrAsset.Code != http.StatusOK || !strings.Contains(rrAsset.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("asset response = %d cache=%q", rrAsset.Code, rrAsset.Header().Get("Cache-Control"))
+	}
+	rSPA := httptest.NewRequest("GET", "/sessions/s-123", nil)
+	rSPA.Host = "127.0.0.1:8766"
+	rrSPA := httptest.NewRecorder()
+	hStatic.ServeHTTP(rrSPA, rSPA)
+	if rrSPA.Code != http.StatusOK || rrSPA.Header().Get("Cache-Control") != "no-cache" || !strings.Contains(rrSPA.Body.String(), "SPA") {
+		t.Fatalf("spa fallback = %d cache=%q body=%s", rrSPA.Code, rrSPA.Header().Get("Cache-Control"), rrSPA.Body.String())
 	}
 }
 
