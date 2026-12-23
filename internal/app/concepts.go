@@ -14,7 +14,7 @@ import (
 type ConceptSummary struct {
 	ID      string   `json:"id" doc:"概念稳定 slug ID"`
 	Title   string   `json:"title" doc:"概念名称"`
-	Level   string   `json:"level" doc:"概念层级（domain 或 topic）"`
+	Level   string   `json:"level" enum:"domain,topic" doc:"概念层级（domain 或 topic）"`
 	Parents []string `json:"parent_ids" doc:"直接父级概念 ID 列表（可多父级）"`
 }
 

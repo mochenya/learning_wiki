@@ -20,7 +20,7 @@ type sessionInput struct {
 // ChangeResult 描述单条概念或会话写入的执行结果。
 type ChangeResult struct {
 	ID     string `json:"id,omitempty" doc:"目标记录稳定 ID"`
-	Action string `json:"action" doc:"实际执行结果：created、updated 或 unchanged"`
+	Action string `json:"action" enum:"created,updated,unchanged" doc:"实际执行结果：created、updated 或 unchanged"`
 }
 
 // ConceptBatchResult 描述 upsert_concept 批次写入结果。

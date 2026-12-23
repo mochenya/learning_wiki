@@ -18,7 +18,7 @@ type SessionRef struct {
 
 // Thought 描述概览中挑选的少量用户表达片段。
 type Thought struct {
-	Kind      string `json:"kind" doc:"表达行为类型"`
+	Kind      string `json:"kind" enum:"self_report,restatement,reasoning,prediction,challenge,application,revision" doc:"表达行为类型"`
 	Statement string `json:"statement" doc:"保留原发生顺序的关键表达片段"`
 }
 

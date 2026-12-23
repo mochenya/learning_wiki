@@ -36,7 +36,7 @@ type Source struct {
 // Expression 保留用户当时的判断，ID 仅在本场有效。
 type Expression struct {
 	ID        string `json:"id" doc:"本场会话内稳定的表达局部 ID，供 doubt.ref 引用"`
-	Kind      string `json:"kind" doc:"可观察的表达行为类型（restatement、reasoning、prediction、challenge、revision 等）"`
+	Kind      string `json:"kind" enum:"self_report,restatement,reasoning,prediction,challenge,application,revision" doc:"可观察的表达行为类型（restatement、reasoning、prediction、challenge、revision 等）"`
 	Statement string `json:"statement" doc:"经语言整理但语义保真的第一人称用户表达，保留原有误判与不确定语气"`
 }
 
@@ -44,7 +44,7 @@ type Expression struct {
 type Doubt struct {
 	ID         string `json:"id" doc:"本场会话内稳定的疑惑局部 ID"`
 	Point      string `json:"point" doc:"具体卡点或疑惑问题"`
-	Status     string `json:"status" doc:"疑惑状态：unresolved、partial、resolved 或 unknown（AI 已答但未见用户反馈）"`
+	Status     string `json:"status" enum:"unresolved,partial,resolved,unknown" doc:"疑惑状态：unresolved、partial、resolved 或 unknown（AI 已答但未见用户反馈）"`
 	Ref        string `json:"ref,omitempty" doc:"指向本场 user_expressions[].id 的依据引用"`
 	Resolution string `json:"resolution,omitempty" doc:"客观说明谁做了什么回应，不替用户宣称已掌握"`
 }
@@ -80,7 +80,7 @@ type Session struct {
 type Concept struct {
 	ID      string   `json:"id" doc:"概念稳定可读 slug，改名时不变"`
 	Title   string   `json:"title" doc:"概念可读名称"`
-	Level   string   `json:"level" doc:"概念层级：domain（顶层领域）或 topic（下属专题）"`
+	Level   string   `json:"level" enum:"domain,topic" doc:"概念层级：domain（顶层领域）或 topic（下属专题）"`
 	Parents []string `json:"parent_ids" doc:"父级概念 ID 列表（多父级 DAG；domain 必为空）"`
 	Aliases []string `json:"aliases" doc:"同义名与常用英文别名，用于检索和防重"`
 	Summary string   `json:"summary,omitempty" doc:"一句话界定概念范围"`

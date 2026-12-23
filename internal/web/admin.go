@@ -26,7 +26,7 @@ type MetaBody struct {
 	CanManageConfig bool   `json:"can_manage_config" doc:"仅本机回环模式且已登录时为 true，前端据此显示本机配置管理页"`
 	SiteTitle       string `json:"site_title" doc:"站点展示标题"`
 	SiteSubtitle    string `json:"site_subtitle" doc:"站点副标题"`
-	Mode            string `json:"mode,omitempty" doc:"当前后端数据模式（local 或 remote），仅管理员登录后返回"`
+	Mode            string `json:"mode,omitempty" enum:"local,remote" doc:"当前后端数据模式（local 或 remote），仅管理员登录后返回"`
 	Version         string `json:"version,omitempty" doc:"程序构建版本，仅管理员登录后返回"`
 }
 
@@ -139,7 +139,7 @@ type ListAccessLogsOutput struct {
 
 // ListAuthEventsInput 定义安全审计事件分页查询参数。
 type ListAuthEventsInput struct {
-	Event  string `query:"event" doc:"事件类型过滤（login_ok、login_fail、logout、kick、settings_updated）"`
+	Event  string `query:"event" enum:"login_ok,login_fail,logout,kick,settings_updated" doc:"事件类型过滤（login_ok、login_fail、logout、kick、settings_updated）"`
 	IP     string `query:"ip" doc:"按客户端真实 IP 过滤"`
 	Limit  int    `query:"limit" minimum:"1" maximum:"100" doc:"每页条数（默认 20，上限 100）"`
 	Cursor string `query:"cursor" doc:"上一页返回的 next_cursor"`

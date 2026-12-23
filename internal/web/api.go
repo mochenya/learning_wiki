@@ -119,7 +119,7 @@ type UpsertConceptOutput struct {
 // ListDoubtsInput 定义 GET /api/v1/doubts 的过滤与分页参数。
 type ListDoubtsInput struct {
 	ConceptID string   `query:"concept_id" doc:"按概念及其后代过滤"`
-	Status    []string `query:"status" doc:"疑惑状态（可重复传参，如 unresolved、partial、resolved、unknown）"`
+	Status    []string `query:"status" enum:"unresolved,partial,resolved,unknown" doc:"疑惑状态（可重复传参，如 unresolved、partial、resolved、unknown）"`
 	Limit     int      `query:"limit" minimum:"1" maximum:"100" doc:"每页条数（默认 20，上限 100）"`
 	Cursor    string   `query:"cursor" doc:"上一页返回的 next_cursor"`
 }

@@ -36,7 +36,7 @@ type WebConfig struct {
 
 // Config 只存凭据来源，可以安全展示。
 type Config struct {
-	Mode    string `toml:"mode" json:"mode" required:"false" doc:"运行模式：local（本地 SQLite）或 remote（远程 MCP）"`
+	Mode    string `toml:"mode" json:"mode" required:"false" enum:"local,remote" doc:"运行模式：local（本地 SQLite）或 remote（远程 MCP）"`
 	Storage struct {
 		Path string `toml:"path" json:"path" required:"false" doc:"本地 SQLite 学习库文件路径（local 模式）"`
 	} `toml:"storage" json:"storage" required:"false"`

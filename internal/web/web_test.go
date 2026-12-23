@@ -598,7 +598,8 @@ func TestDocsGuardOpenAPISyncAndPanicRecovery(t *testing.T) {
 		t.Fatalf("local GET /openapi.json = %d", rrLocalDocs.Code)
 	}
 
-	// 3. 校验 docs/openapi.json 与代码生成的 OpenAPI 3.1 规范保持同步（防文档漂移）。
+	// 3. 校验 docs/openapi.json 与代码生成的 OpenAPI 3.1 规范保持同步（防文档漂移），
+	//    同时断言写入请求体的 #/$defs 引用已完整展开且核心有限枚举未退化为普通 string。
 	generated, err := ExportOpenAPI(true)
 	if err != nil {
 		t.Fatalf("ExportOpenAPI: %v", err)
@@ -609,6 +610,25 @@ func TestDocsGuardOpenAPISyncAndPanicRecovery(t *testing.T) {
 	}
 	if !bytes.Equal(bytes.TrimSpace(generated), bytes.TrimSpace(checkedIn)) {
 		t.Fatal("docs/openapi.json 已与代码漂移，请运行 make openapi 更新")
+	}
+	assertOpenAPIContract(t, generated)
+
+	// 验证 query 数组枚举参数在运行时同时支持合法多值与拒绝非法枚举。
+	rDoubtAuthOK := httptest.NewRequest("GET", "/api/v1/doubts?status=unresolved&status=partial", nil)
+	rDoubtAuthOK.Host = "wiki.example.com"
+	rDoubtAuthOK.AddCookie(cookie)
+	rrDoubtAuthOK := httptest.NewRecorder()
+	pub.ServeHTTP(rrDoubtAuthOK, rDoubtAuthOK)
+	if rrDoubtAuthOK.Code != http.StatusOK {
+		t.Fatalf("doubts valid statuses = %d %s", rrDoubtAuthOK.Code, rrDoubtAuthOK.Body.String())
+	}
+	rDoubtAuthBad := httptest.NewRequest("GET", "/api/v1/doubts?status=bogus", nil)
+	rDoubtAuthBad.Host = "wiki.example.com"
+	rDoubtAuthBad.AddCookie(cookie)
+	rrDoubtAuthBad := httptest.NewRecorder()
+	pub.ServeHTTP(rrDoubtAuthBad, rDoubtAuthBad)
+	if rrDoubtAuthBad.Code != http.StatusUnprocessableEntity || !strings.Contains(rrDoubtAuthBad.Body.String(), `"code":"INVALID_INPUT"`) {
+		t.Fatalf("doubts invalid status = %d %s", rrDoubtAuthBad.Code, rrDoubtAuthBad.Body.String())
 	}
 
 	// 4. Panic Recovery 中间件兜底返回 500 INTERNAL_ERROR JSON，不崩溃进程。
@@ -639,4 +659,51 @@ type panicCallerFunc func(context.Context, string, json.RawMessage, bool) (any, 
 
 func (f panicCallerFunc) Call(ctx context.Context, name string, args json.RawMessage, dry bool) (any, error) {
 	return f(ctx, name, args, dry)
+}
+
+func assertOpenAPIContract(t *testing.T, raw []byte) {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("unmarshal openapi: %v", err)
+	}
+	paths, _ := doc["paths"].(map[string]any)
+
+	checkPostItems := func(path string, fields ...string) {
+		t.Helper()
+		op, _ := paths[path].(map[string]any)["post"].(map[string]any)
+		reqBody, _ := op["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)
+		props, _ := reqBody["schema"].(map[string]any)["properties"].(map[string]any)
+		for _, field := range fields {
+			items, _ := props[field].(map[string]any)["items"].(map[string]any)
+			itemProps, _ := items["properties"].(map[string]any)
+			if len(itemProps) == 0 {
+				t.Fatalf("POST %s.%s.items 未展开对象属性: %+v", path, field, items)
+			}
+		}
+	}
+	checkPostItems("/api/v1/sessions", "user_expressions", "doubts", "new_concepts", "concepts")
+	checkPostItems("/api/v1/concepts", "concepts")
+
+	schemas, _ := doc["components"].(map[string]any)["schemas"].(map[string]any)
+	wantEnums := map[string]string{
+		"Expression":     "kind",
+		"Doubt":          "status",
+		"ConceptSummary": "level",
+		"ConceptDetail":  "level",
+		"Thought":        "kind",
+		"ChangeResult":   "action",
+		"AccessLog":      "actor",
+		"AuthEvent":      "event",
+		"MetaBody":       "mode",
+		"DoctorResult":   "mode",
+		"Config":         "mode",
+	}
+	for schemaName, propName := range wantEnums {
+		props, _ := schemas[schemaName].(map[string]any)["properties"].(map[string]any)
+		enumVals, _ := props[propName].(map[string]any)["enum"].([]any)
+		if len(enumVals) == 0 {
+			t.Fatalf("components.schemas.%s.%s 缺少 enum 约束", schemaName, propName)
+		}
+	}
 }

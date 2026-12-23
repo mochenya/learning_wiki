@@ -51,7 +51,7 @@ type Caller interface {
 // DoctorResult 描述本地模式下的健康检查结果。
 type DoctorResult struct {
 	OK      bool   `json:"ok" doc:"诊断检查是否通过"`
-	Mode    string `json:"mode" doc:"被检查的运行模式（local 或 remote）"`
+	Mode    string `json:"mode" enum:"local,remote" doc:"被检查的运行模式（local 或 remote）"`
 	Message string `json:"message" doc:"诊断结论或失败原因"`
 }
 

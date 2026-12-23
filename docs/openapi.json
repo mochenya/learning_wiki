@@ -6,6 +6,10 @@
         "properties": {
           "actor": {
             "description": "请求身份：anonymous 或 admin",
+            "enum": [
+              "anonymous",
+              "admin"
+            ],
             "type": "string"
           },
           "created_at": {
@@ -70,6 +74,13 @@
           },
           "event": {
             "description": "事件类型：login_ok、login_fail、logout、kick 或 settings_updated",
+            "enum": [
+              "login_ok",
+              "login_fail",
+              "logout",
+              "kick",
+              "settings_updated"
+            ],
             "type": "string"
           },
           "id": {
@@ -120,6 +131,11 @@
         "properties": {
           "action": {
             "description": "实际执行结果：created、updated 或 unchanged",
+            "enum": [
+              "created",
+              "updated",
+              "unchanged"
+            ],
             "type": "string"
           },
           "id": {
@@ -180,6 +196,10 @@
           },
           "level": {
             "description": "概念层级：domain（顶层领域）或 topic（下属专题）",
+            "enum": [
+              "domain",
+              "topic"
+            ],
             "type": "string"
           },
           "parent_ids": {
@@ -238,6 +258,10 @@
           },
           "level": {
             "description": "概念层级（domain 或 topic）",
+            "enum": [
+              "domain",
+              "topic"
+            ],
             "type": "string"
           },
           "parent_ids": {
@@ -284,6 +308,10 @@
           },
           "mode": {
             "description": "运行模式：local（本地 SQLite）或 remote（远程 MCP）",
+            "enum": [
+              "local",
+              "remote"
+            ],
             "type": "string"
           },
           "remote": {
@@ -413,6 +441,10 @@
           },
           "mode": {
             "description": "被检查的运行模式（local 或 remote）",
+            "enum": [
+              "local",
+              "remote"
+            ],
             "type": "string"
           },
           "ok": {
@@ -448,6 +480,12 @@
           },
           "status": {
             "description": "疑惑状态：unresolved、partial、resolved 或 unknown（AI 已答但未见用户反馈）",
+            "enum": [
+              "unresolved",
+              "partial",
+              "resolved",
+              "unknown"
+            ],
             "type": "string"
           }
         },
@@ -494,6 +532,15 @@
           },
           "kind": {
             "description": "可观察的表达行为类型（restatement、reasoning、prediction、challenge、revision 等）",
+            "enum": [
+              "self_report",
+              "restatement",
+              "reasoning",
+              "prediction",
+              "challenge",
+              "application",
+              "revision"
+            ],
             "type": "string"
           },
           "statement": {
@@ -620,6 +667,10 @@
           },
           "mode": {
             "description": "当前后端数据模式（local 或 remote），仅管理员登录后返回",
+            "enum": [
+              "local",
+              "remote"
+            ],
             "type": "string"
           },
           "read_only": {
@@ -969,6 +1020,11 @@
         "properties": {
           "action": {
             "description": "实际执行结果：created、updated 或 unchanged",
+            "enum": [
+              "created",
+              "updated",
+              "unchanged"
+            ],
             "type": "string"
           },
           "changed_fields": {
@@ -1175,6 +1231,15 @@
         "properties": {
           "kind": {
             "description": "表达行为类型",
+            "enum": [
+              "self_report",
+              "restatement",
+              "reasoning",
+              "prediction",
+              "challenge",
+              "application",
+              "revision"
+            ],
             "type": "string"
           },
           "statement": {
@@ -1881,7 +1946,58 @@
                 "description": "Create or patch concepts (supports batching a new domain and its child topics together). Check find_concepts first to avoid duplicates.",
                 "properties": {
                   "concepts": {
-                    "items": {},
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "aliases": {
+                          "description": "Dedup synonyms; replaces list.",
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "body": {
+                          "description": "Durable cross-session synthesis; omit if none.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "Stable kebab-case slug, e.g. rust-ownership.",
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                          "type": "string"
+                        },
+                        "level": {
+                          "description": "domain=root; topic=sub-concept.",
+                          "enum": [
+                            "domain",
+                            "topic"
+                          ],
+                          "type": "string"
+                        },
+                        "parent_ids": {
+                          "description": "Parent concept IDs (DAG); replaces list.",
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "summary": {
+                          "description": "1-sentence scope.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "title": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    },
                     "minItems": 1,
                     "type": "array"
                   }
@@ -2294,6 +2410,12 @@
             "schema": {
               "description": "疑惑状态（可重复传参，如 unresolved、partial、resolved、unknown）",
               "items": {
+                "enum": [
+                  "unresolved",
+                  "partial",
+                  "resolved",
+                  "unknown"
+                ],
                 "type": "string"
               },
               "type": "array"
@@ -2867,12 +2989,70 @@
                   },
                   "concepts": {
                     "description": "1-4 core concepts; merges by ID.",
-                    "items": {},
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "description": "Concept ID from get_context, find_concepts or new_concepts.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "note": {
+                          "description": "10-30c session angle.",
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    },
                     "type": "array"
                   },
                   "doubts": {
                     "description": "0-3 evidenced doubts ([] if none); merges by ID.",
-                    "items": {},
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "description": "Local ID, e.g. d1; reuse on update.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "point": {
+                          "description": "Standalone question (15-50c) with key condition.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "ref": {
+                          "description": "Backing expression ID, e.g. e3.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "resolution": {
+                          "description": "\u003c=50c progress; name actor (e.g. 'AI explained...').",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "resolved=user confirmed/shown; unknown=AI answered, no user feedback yet.",
+                          "enum": [
+                            "unresolved",
+                            "partial",
+                            "resolved",
+                            "unknown"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "point",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
                     "type": "array"
                   },
                   "id": {
@@ -2882,7 +3062,53 @@
                   },
                   "new_concepts": {
                     "description": "Declare missing concepts, including parents. No edits or implicit links.",
-                    "items": {},
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "aliases": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "id": {
+                          "description": "Stable kebab-case slug, e.g. rust-ownership.",
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                          "type": "string"
+                        },
+                        "level": {
+                          "description": "domain=root; topic=sub-concept.",
+                          "enum": [
+                            "domain",
+                            "topic"
+                          ],
+                          "type": "string"
+                        },
+                        "parent_ids": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "summary": {
+                          "description": "1-sentence scope.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "title": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title",
+                        "level"
+                      ],
+                      "type": "object"
+                    },
                     "type": "array"
                   },
                   "recap": {
@@ -2917,17 +3143,59 @@
                   },
                   "started_at": {
                     "description": "Known start (RFC3339+tz); omit if unsure.",
+                    "examples": [
+                      "2026-12-11T07:35:00+08:00"
+                    ],
                     "format": "date-time",
                     "type": "string"
                   },
                   "title": {
                     "description": "Specific problem (10-30c); no mastery claims.",
+                    "examples": [
+                      "栈的后进先出与变量提前销毁"
+                    ],
                     "minLength": 1,
                     "type": "string"
                   },
                   "user_expressions": {
                     "description": "Key user thoughts ([] if none); append-only by ID.",
-                    "items": {},
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "description": "Local ID, e.g. e1.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "kind": {
+                          "description": "Observed behavior (not mastery); challenge=questions AI, revision=updates own view.",
+                          "enum": [
+                            "self_report",
+                            "restatement",
+                            "reasoning",
+                            "prediction",
+                            "challenge",
+                            "application",
+                            "revision"
+                          ],
+                          "type": "string"
+                        },
+                        "statement": {
+                          "description": "1st-person cleaned thought (20-100c): resolve pronouns, keep uncertainty/errors, not AI's answer.",
+                          "examples": [
+                            "我认为 get_user 从 Vec\u003cUser\u003e 中按 id 取得只读引用，所以不需要复制整个 User。"
+                          ],
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "statement"
+                      ],
+                      "type": "object"
+                    },
                     "type": "array"
                   },
                   "user_focus_range": {
@@ -3263,6 +3531,13 @@
             "name": "event",
             "schema": {
               "description": "事件类型过滤（login_ok、login_fail、logout、kick、settings_updated）",
+              "enum": [
+                "login_ok",
+                "login_fail",
+                "logout",
+                "kick",
+                "settings_updated"
+              ],
               "type": "string"
             }
           },

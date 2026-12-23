@@ -210,16 +210,41 @@ func embeddedRequestBody(fileName, desc string) *huma.RequestBody {
 			},
 		}
 	}
+	defs, _ := obj["$defs"].(map[string]any)
 	return &huma.RequestBody{
 		Description: desc,
 		Required:    true,
 		Content: map[string]*huma.MediaType{
-			"application/json": {Schema: convertJSONSchema(obj)},
+			"application/json": {Schema: convertJSONSchema(obj, defs, nil)},
 		},
 	}
 }
 
-func convertJSONSchema(m map[string]any) *huma.Schema {
+func convertJSONSchema(m map[string]any, defs map[string]any, seen map[string]bool) *huma.Schema {
+	// 展开本地 #/$defs/ 引用，避免写入请求体的数组元素退化为空对象 {}。
+	if ref, ok := m["$ref"].(string); ok && strings.HasPrefix(ref, "#/$defs/") {
+		name := strings.TrimPrefix(ref, "#/$defs/")
+		if !seen[name] {
+			if target, ok := defs[name].(map[string]any); ok {
+				nextSeen := make(map[string]bool, len(seen)+1)
+				for k, v := range seen {
+					nextSeen[k] = v
+				}
+				nextSeen[name] = true
+				merged := make(map[string]any, len(target)+len(m))
+				for k, v := range target {
+					merged[k] = v
+				}
+				for k, v := range m {
+					if k != "$ref" {
+						merged[k] = v
+					}
+				}
+				return convertJSONSchema(merged, defs, nextSeen)
+			}
+		}
+	}
+
 	s := &huma.Schema{}
 	if v, ok := m["type"].(string); ok {
 		s.Type = v
@@ -238,6 +263,9 @@ func convertJSONSchema(m map[string]any) *huma.Schema {
 	}
 	if v, ok := m["enum"].([]any); ok {
 		s.Enum = v
+	}
+	if v, ok := m["examples"].([]any); ok {
+		s.Examples = v
 	}
 	if v, ok := m["required"].([]any); ok {
 		for _, item := range v {
@@ -277,12 +305,12 @@ func convertJSONSchema(m map[string]any) *huma.Schema {
 		s.Properties = make(map[string]*huma.Schema, len(props))
 		for k, val := range props {
 			if sub, ok := val.(map[string]any); ok {
-				s.Properties[k] = convertJSONSchema(sub)
+				s.Properties[k] = convertJSONSchema(sub, defs, seen)
 			}
 		}
 	}
 	if items, ok := m["items"].(map[string]any); ok {
-		s.Items = convertJSONSchema(items)
+		s.Items = convertJSONSchema(items, defs, seen)
 	}
 	return s
 }

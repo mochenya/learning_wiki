@@ -101,7 +101,7 @@ type CreateSessionInput struct {
 // AuthEvent 表示登录、退出、踢设备与设置变更等安全审计事件。
 type AuthEvent struct {
 	ID        int64  `json:"id" doc:"自增事件序号"`
-	Event     string `json:"event" doc:"事件类型：login_ok、login_fail、logout、kick 或 settings_updated"`
+	Event     string `json:"event" enum:"login_ok,login_fail,logout,kick,settings_updated" doc:"事件类型：login_ok、login_fail、logout、kick 或 settings_updated"`
 	IP        string `json:"ip" doc:"触发事件的客户端真实 IP"`
 	UserAgent string `json:"user_agent" doc:"请求 User-Agent（截断至 256 字符）"`
 	SessionID string `json:"session_id,omitempty" doc:"关联的 Web 会话 ID"`
@@ -113,7 +113,7 @@ type AuthEvent struct {
 type AccessLog struct {
 	ID        int64  `json:"id" doc:"自增访问日志序号"`
 	IP        string `json:"ip" doc:"客户端真实 IP"`
-	Actor     string `json:"actor" doc:"请求身份：anonymous 或 admin"`
+	Actor     string `json:"actor" enum:"anonymous,admin" doc:"请求身份：anonymous 或 admin"`
 	SessionID string `json:"session_id,omitempty" doc:"管理员请求时关联的会话 ID"`
 	Method    string `json:"method" doc:"HTTP 方法"`
 	Path      string `json:"path" doc:"访问的 API 路径"`
