@@ -23,10 +23,12 @@ jobs:
           check-latest: true
 
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
@@ -36,6 +38,8 @@ jobs:
       - name: Install and check frontend
         run: |
           pnpm --dir web install --frozen-lockfile
+          make web-api
+          git diff --exit-code -- web/src/api/schema.d.ts
           make web-check
 
       - name: Vet and test Go
