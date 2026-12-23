@@ -19,7 +19,11 @@ describe('buildAtlasGraph', () => {
       aliases: [],
       children: [],
       session_count: 2,
-      related: [{ id: 'rust-own', title: '所有权', count: 2 }],
+      // 详情可能包含当前图中不可见的概念，不能向不存在的节点连线。
+      related: [
+        { id: 'rust-own', title: '所有权', count: 2 },
+        { id: 'hidden', title: '未加载的专题', count: 3 },
+      ],
       created_at: '2026-12-20T00:00:00Z',
       updated_at: '2026-12-20T00:00:00Z',
     };
