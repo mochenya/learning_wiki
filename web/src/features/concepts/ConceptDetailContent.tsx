@@ -1,11 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
+import { lazy, Suspense } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { InsetPanel } from '@/components/ui/card';
-import { MarkdownContent } from '@/components/ui/markdown';
 import { conceptSessionsQueryOptions } from '@/features/sessions/queries';
 import { formatDateTime, formatShortDateTime } from '@/lib/format';
 import type { ConceptDetail } from './queries';
+
+const MarkdownContent = lazy(async () => ({
+  default: (await import('@/components/ui/markdown')).MarkdownContent,
+}));
 
 export interface ConceptDetailContentProps {
   concept: ConceptDetail;
@@ -107,7 +111,9 @@ export function ConceptDetailContent({
       {concept.body ? (
         <InsetPanel>
           <div className="mb-2 text-xs font-semibold text-pine">专题笔记</div>
-          <MarkdownContent content={concept.body} />
+          <Suspense fallback={<p role="status">正在加载正文…</p>}>
+            <MarkdownContent content={concept.body} />
+          </Suspense>
         </InsetPanel>
       ) : null}
 

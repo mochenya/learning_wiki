@@ -3,6 +3,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Link,
   Outlet,
   useNavigate,
@@ -11,16 +12,29 @@ import { useEffect } from 'react';
 import { AppShell } from '@/app/layout/AppShell';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { AtlasPage } from '@/features/atlas/AtlasPage';
-import { AuditPage } from '@/features/audit/AuditPage';
-import { LoginPage } from '@/features/auth/LoginPage';
 import { metaQueryOptions, resolveAccessMode } from '@/features/auth/queries';
-import { ConceptDetailPage } from '@/features/concepts/ConceptDetailPage';
-import { DoubtsPage } from '@/features/doubts/DoubtsPage';
 import type { DoubtFilterPreset } from '@/features/doubts/queries';
-import { SessionDetailPage } from '@/features/sessions/SessionDetailPage';
-import { SessionsPage } from '@/features/sessions/SessionsPage';
-import { SettingsPage } from '@/features/settings/SettingsPage';
+
+const AtlasPage = lazyRouteComponent(() => import('@/features/atlas/AtlasPage'), 'AtlasPage');
+const AuditPage = lazyRouteComponent(() => import('@/features/audit/AuditPage'), 'AuditPage');
+const LoginPage = lazyRouteComponent(() => import('@/features/auth/LoginPage'), 'LoginPage');
+const ConceptDetailPage = lazyRouteComponent(
+  () => import('@/features/concepts/ConceptDetailPage'),
+  'ConceptDetailPage',
+);
+const DoubtsPage = lazyRouteComponent(() => import('@/features/doubts/DoubtsPage'), 'DoubtsPage');
+const SessionDetailPage = lazyRouteComponent(
+  () => import('@/features/sessions/SessionDetailPage'),
+  'SessionDetailPage',
+);
+const SessionsPage = lazyRouteComponent(
+  () => import('@/features/sessions/SessionsPage'),
+  'SessionsPage',
+);
+const SettingsPage = lazyRouteComponent(
+  () => import('@/features/settings/SettingsPage'),
+  'SettingsPage',
+);
 
 /**
  * 根路由：同步浏览器标题。
@@ -246,6 +260,14 @@ const routeTree = rootRoute.addChildren([
 
 export const router = createRouter({
   routeTree,
+  defaultErrorComponent: () => (
+    <div role="alert" className="p-6 text-ink">
+      <p>页面加载失败，请刷新后重试。</p>
+      <Button className="mt-3" onClick={() => window.location.reload()}>
+        刷新页面
+      </Button>
+    </div>
+  ),
   defaultPreload: 'intent',
 });
 
