@@ -10,8 +10,8 @@ import { Input } from '@/components/ui/input';
 import { metaQueryOptions, useLoginMutation } from './queries';
 
 /**
- * 全屏非对称艺术图版登录页。
- * 左侧占据主视觉区域展示大幅博物科研线描插画，右侧分为上下两段：上方为品牌标识与登录入口，下方为留白装饰与访问状态。
+ * 全屏双栏艺术封面登录页。
+ * 左侧为主视觉大幅插画画布，右侧为统一完整的品牌标识与登录交互区。
  */
 export function LoginPage() {
   const navigate = useNavigate();
@@ -50,15 +50,14 @@ export function LoginPage() {
   const siteSubtitle = meta?.site_subtitle?.trim() || '';
 
   return (
-    <div className="grid min-h-full w-full grid-cols-1 bg-paper lg:grid-cols-[minmax(0,1.95fr)_minmax(380px,450px)]">
-      {/* 左侧主视觉：大幅复古博物科研画布 */}
+    <div className="grid min-h-full w-full grid-cols-1 bg-paper lg:grid-cols-[minmax(0,1.9fr)_minmax(390px,460px)]">
+      {/* 区域一：左侧大幅艺术插画画布 */}
       <section
         aria-label="封面插画"
         className="bg-archival-dots relative flex min-h-[380px] items-center justify-center overflow-hidden p-4 sm:p-6 lg:min-h-full lg:p-8"
       >
         <div className="relative flex h-full w-full items-center justify-center rounded-[28px] border border-brass/35 p-1.5">
           <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[22px] border border-brass/20 bg-paper/40 px-6 py-6 sm:px-10 sm:py-8">
-            {/* 极细古铜几何轨道与四角定位刻度，承托大幅插画并延展画幅呼吸感 */}
             <svg
               aria-hidden="true"
               viewBox="0 0 900 760"
@@ -90,17 +89,16 @@ export function LoginPage() {
             <img
               src={loginPlateImg}
               alt="知识库封面插画"
-              className="relative z-10 block h-auto max-h-[48vh] w-auto max-w-[92%] object-contain mix-blend-multiply select-none lg:max-h-[82vh]"
+              className="relative z-10 block h-auto max-h-[48vh] w-auto max-w-[92%] object-contain mix-blend-multiply select-none lg:max-h-[84vh]"
             />
           </div>
         </div>
       </section>
 
-      {/* 右侧栏：上段登录表单 + 下段克制装饰与状态留白 */}
-      <aside className="flex flex-col border-t border-line bg-surface lg:border-l lg:border-t-0">
-        {/* 上段：品牌标题与登录区 */}
-        <div className="flex flex-1 flex-col justify-center gap-7 px-7 py-10 sm:px-11 lg:px-10 lg:py-14">
-          <div className="space-y-3">
+      {/* 区域二：右侧完整统一的登录与访问控制栏 */}
+      <aside className="flex flex-col justify-between border-t border-line bg-surface px-8 py-10 sm:px-12 lg:border-l lg:border-t-0 lg:px-12 lg:py-12">
+        <div className="flex flex-1 flex-col justify-center gap-8">
+          <div className="space-y-3.5">
             <BrandMark title={siteTitle} variant="cover" />
             {siteSubtitle ? (
               <p className="text-sm leading-relaxed text-ink-muted">{siteSubtitle}</p>
@@ -205,52 +203,17 @@ export function LoginPage() {
           )}
         </div>
 
-        {/* 下段：克制的几何线描装饰与访问模式标识，平衡右侧视觉重心 */}
-        <div className="flex flex-col justify-between gap-6 border-t border-line bg-paper/50 px-7 py-7 sm:px-11 lg:min-h-[30%] lg:px-10 lg:py-8">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 280 96"
-            className="h-20 w-full max-w-[260px] opacity-75"
-          >
-            <g fill="none">
-              <path
-                d="M16 74 C 68 18, 138 18, 196 58 S 250 72, 268 30"
-                stroke="#5e7c64"
-                strokeWidth="1.2"
-              />
-              <path
-                d="M16 42 C 82 84, 166 78, 256 22"
-                stroke="#a58852"
-                strokeWidth="1"
-                strokeDasharray="4 5"
-              />
-              <circle
-                cx="72"
-                cy="40"
-                r="14"
-                stroke="#a58852"
-                strokeWidth="0.9"
-                strokeDasharray="2 4"
-              />
-              <circle cx="72" cy="40" r="6.5" fill="#234736" />
-              <circle cx="172" cy="52" r="5" fill="#fcfbf7" stroke="#5e7c64" strokeWidth="1.8" />
-              <circle cx="238" cy="34" r="4" fill="#a58852" />
-            </g>
-          </svg>
-
-          <div className="flex items-center justify-between text-xs text-ink-muted">
-            <span className="inline-flex items-center gap-2">
-              <span
-                className={
-                  meta?.allow_anonymous
-                    ? 'inline-block h-2 w-2 rounded-full bg-sage'
-                    : 'inline-block h-2 w-2 rounded-full bg-pine'
-                }
-              />
-              {meta?.allow_anonymous ? '已开放只读浏览' : '私有知识库'}
-            </span>
-            <span className="font-serif italic text-brass">Learning Wiki</span>
-          </div>
+        <div className="pt-8 text-xs text-ink-muted">
+          <span className="inline-flex items-center gap-2">
+            <span
+              className={
+                meta?.allow_anonymous
+                  ? 'inline-block h-2 w-2 rounded-full bg-sage'
+                  : 'inline-block h-2 w-2 rounded-full bg-pine'
+              }
+            />
+            {meta?.allow_anonymous ? '已开放只读浏览' : '私有知识库'}
+          </span>
         </div>
       </aside>
     </div>
