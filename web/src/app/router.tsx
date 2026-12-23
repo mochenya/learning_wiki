@@ -8,7 +8,7 @@ import {
   useNavigate,
 } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { AppShell } from '@/components/layout/AppShell';
+import { AppShell } from '@/app/layout/AppShell';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { AtlasPage } from '@/features/atlas/AtlasPage';

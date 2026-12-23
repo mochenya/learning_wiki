@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { BookOpen, Network, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { apiClient, unwrapApi } from '@/api/client';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { formatConceptLevel, formatShortDateTime } from '@/lib/format';
+
+import { searchConceptsOptions, searchContextOptions } from './queries';
 
 export interface CommandSearchDialogProps {
   open: boolean;
@@ -36,30 +37,10 @@ export function CommandSearchDialog({ open, onOpenChange }: CommandSearchDialogP
     onOpenChange(nextOpen);
   };
 
-  const conceptsQuery = useQuery({
-    queryKey: ['search', 'concepts', debouncedQuery],
-    queryFn: async () => {
-      const res = await apiClient.GET('/api/v1/concepts', {
-        params: {
-          query: debouncedQuery ? { query: debouncedQuery, limit: 8 } : { limit: 8 },
-        },
-      });
-      return unwrapApi(res);
-    },
-    enabled: open,
-    staleTime: 15_000,
-  });
-
+  const conceptsQuery = useQuery({ ...searchConceptsOptions(debouncedQuery), enabled: open });
   const contextQuery = useQuery({
-    queryKey: ['search', 'context', debouncedQuery],
-    queryFn: async () => {
-      const res = await apiClient.GET('/api/v1/context', {
-        params: { query: { query: debouncedQuery, limit: 5 } },
-      });
-      return unwrapApi(res);
-    },
+    ...searchContextOptions(debouncedQuery),
     enabled: open && debouncedQuery.length > 0,
-    staleTime: 15_000,
   });
 
   const concepts = conceptsQuery.data?.items ?? [];
@@ -84,6 +65,7 @@ export function CommandSearchDialog({ open, onOpenChange }: CommandSearchDialogP
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
           <Search className="h-4 w-4 shrink-0 text-ink-muted" />
           <input
+            aria-label="搜索知识库"
             autoFocus
             type="text"
             value={rawQuery}

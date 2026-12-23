@@ -38,21 +38,23 @@ web/                  pnpm + Vite + React 19 + TypeScript 前端工程（TanStac
 
 ## 前端架构与工程规范（`web/`）
 
+浏览器源码和构建目标为 ES2026，面向现代浏览器，不自动补齐新 API。应用使用 TypeScript 7，`tools/openapi` 单独使用生成器所需的 TS 5。
+
 前端是嵌入 Go 单二进制的纯 SPA，使用 **pnpm + Vite + React 19 + TypeScript + TanStack Query v5 + TanStack Router + Tailwind CSS v4 + shadcn/ui + Oxlint + Oxfmt + Vitest**。
 
 ```text
 web/src/
   app/                路由树、QueryClient、能力守卫（登录/只读/管理员）
+    layout/           AppShell（左侧导航与移动端抽屉）
   api/                openapi-typescript 自动生成类型（schema.d.ts）、openapi-fetch 单例与错误封装
   features/           按业务域垂直切片（auth、atlas、concepts、sessions、doubts、audit、settings、search）
   components/
     brand/            BrandMark（可独立替换的站点 Logo 槽位）
-    layout/           AppShell（纯左侧 Sidebar 导航与移动端抽屉，不设顶部切页栏）
     ui/               shadcn/ui 无头交互原语与基础卡片/按钮/Markdown 组件
   lib/                无 React 依赖的纯工具函数（类名合并、日期与枚举展示格式化）
 ```
 
-- **依赖方向与状态分工**：`app/` → `features/*` → `api/` + `components/` + `lib/`；仅 `src/api/` 接触 HTTP，同源请求直接复用 `HttpOnly` Cookie，严禁把访问密钥存入 `localStorage`。服务端数据由 TanStack Query 管理缓存与游标分页，筛选与选中态尽量保留在 URL Search Params。
+- **依赖方向与状态分工**：`app/` → `features/*` → `api/` + `components/` + `lib/`；业务请求放在各模块的 `queries.ts`，统一调用 `src/api/` 客户端，同源请求直接复用 `HttpOnly` Cookie，严禁把访问密钥存入 `localStorage`。服务端数据由 TanStack Query 管理缓存与游标分页，筛选与选中态尽量保留在 URL Search Params。
 - **OpenAPI 单真源**：`web/src/api/schema.d.ts` 由 `make web-api` 从 [docs/openapi.json](../docs/openapi.json) 自动生成，禁止手改；开启 TypeScript `strict` 与 `noUncheckedIndexedAccess`，CI 校验规范与生成类型零漂移。
 - **Tailwind CSS v4 视觉令牌与文案规范**：在 [web/src/index.css](../web/src/index.css) 通过 `@theme` 集中声明语义化颜色、字体与圆角变量，业务组件禁止散落硬编码色值。界面文案保持清晰、直白、面向使用者，不向界面泄露内部字段名、数据表名或无关比喻，且忠实遵守“不做掌握度评分、四层事实分开展示”的核心原则。
 - **注释、静态检查与测试**：遵循前端生态规范，导出组件、Hook、类型与非直观模块使用标准中文 JSDoc/TSDoc（`/** ... */`），内部以简洁 `//` 说明约束与边界。提交前端改动前执行 `make web-check`（`oxfmt --check`、`oxlint`、`tsc --noEmit`、`vitest run`）。Vitest 重点测试纯逻辑（多父级图谱构图、错误解析、权限矩阵），不做脆弱的样式快照测试。
