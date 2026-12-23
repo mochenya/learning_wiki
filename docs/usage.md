@@ -168,9 +168,15 @@ token_env = "LEARNINGWIKI_TOKEN"
 [web]
 # 开启后在同一端口提供 Web API v1（/api/v1/*）与页面（/），默认 false
 enabled = true
+
+[log]
+# 可选：stderr 结构化运行日志级别（debug/info/warn/error，默认 info）与格式（json/text，默认 json）
+# 也可通过环境变量 LEARNINGWIKI_LOG_LEVEL / LEARNINGWIKI_LOG_FORMAT 临时覆盖
+level = "info"
+format = "json"
 ```
 
-可用 `[storage]` 下的 `path` 覆盖数据库路径；Web 会话、热更新站点设置和访问记录独立存放在同目录的 `web.db`（也可用 `[web] state_path` 自定义）。`learningwiki auth generate` 生成一次可复制的 `lw_` 前缀随机凭据，随机部分使用 32 字节安全随机数做 Base64URL 编码。生成不自动修改当前凭据。通过服务环境注入 Token，或改用 `[auth]` 下的 `token_file` 指向受限文件。两种来源互斥，默认读 `LEARNINGWIKI_TOKEN`。配置仅记录变量名或路径。不要把值放入 URL、命令行参数、仓库或日志。
+可用 `[storage]` 下的 `path` 覆盖数据库路径；Web 会话、热更新站点设置和访问记录独立存放在同目录的 `web.db`（也可用 `[web] state_path` 自定义）。常驻服务的运行日志统一输出到 `stderr`（包含启停生命周期、`/mcp` 与 `/api/v1/*` 访问摘要、脱敏后的鉴权失败分类原因、panic 恢复与未预期内部错误），绝不写入 `stdout` 或打印凭据与学习正文；`mcp stdio` 模式默认仅输出 `error` 级别日志，排障时可用 `LEARNINGWIKI_LOG_LEVEL=debug` 临时提升级别。`learningwiki auth generate` 生成一次可复制的 `lw_` 前缀随机凭据，随机部分使用 32 字节安全随机数做 Base64URL 编码。生成不自动修改当前凭据。通过服务环境注入 Token，或改用 `[auth]` 下的 `token_file` 指向受限文件。两种来源互斥，默认读 `LEARNINGWIKI_TOKEN`。配置仅记录变量名或路径。不要把值放入 URL、命令行参数、仓库或日志。
 
 `learningwiki mcp http` 在 `/mcp` 提供 Streamable HTTP；启用 `[web] enabled = true` 时同时在根路径提供 Web API v1 与站点入口。同时在同一端口提供无鉴权探针：`GET /healthz`（进程存活，不查数据库）与 `GET /readyz`（2 秒超时下检查 `learningwiki.db`，启用 Web 时一并检查 `web.db`，失败返回 `503` 且仅在 `stderr` 记录错误原因，不暴露内部细节）。推荐单机反代链路为
 

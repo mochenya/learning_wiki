@@ -12,6 +12,16 @@ import (
 
 // ClientIP 按受信任反代白名单提取客户端真实 IP，拒绝客户端直连伪造转发头。
 func ClientIP(r *http.Request, trusted []netip.Prefix) string {
+	ip, _ := clientIPAndTrusted(r, trusted)
+	return ip
+}
+
+func isTrustedPeer(r *http.Request, trusted []netip.Prefix) bool {
+	_, ok := clientIPAndTrusted(r, trusted)
+	return ok
+}
+
+func clientIPAndTrusted(r *http.Request, trusted []netip.Prefix) (string, bool) {
 	peerHost, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		peerHost = strings.TrimSpace(r.RemoteAddr)
@@ -19,16 +29,16 @@ func ClientIP(r *http.Request, trusted []netip.Prefix) string {
 	peerHost = strings.Trim(peerHost, "[]")
 	peerIP, err := netip.ParseAddr(peerHost)
 	if err != nil {
-		return peerHost
+		return peerHost, false
 	}
 	peerIP = peerIP.Unmap()
 	if !isTrustedIP(peerIP, trusted) {
-		return peerIP.String()
+		return peerIP.String(), false
 	}
 
 	if raw := strings.TrimSpace(r.Header.Get("X-Real-IP")); raw != "" {
 		if ip, err := netip.ParseAddr(strings.Trim(raw, "[]")); err == nil {
-			return ip.Unmap().String()
+			return ip.Unmap().String(), true
 		}
 	}
 
@@ -42,11 +52,11 @@ func ClientIP(r *http.Request, trusted []netip.Prefix) string {
 			}
 			ip = ip.Unmap()
 			if !isTrustedIP(ip, trusted) {
-				return ip.String()
+				return ip.String(), true
 			}
 		}
 	}
-	return peerIP.String()
+	return peerIP.String(), true
 }
 
 func isTrustedIP(ip netip.Addr, trusted []netip.Prefix) bool {

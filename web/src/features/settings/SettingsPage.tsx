@@ -718,6 +718,14 @@ function LocalConfigForm({
         enabled: Boolean(draft.web?.enabled),
         state_path: draft.web?.state_path?.trim() || undefined,
       }),
+      ...(draft.log?.level || draft.log?.format
+        ? {
+            log: omitUndefined({
+              level: draft.log?.level,
+              format: draft.log?.format,
+            }),
+          }
+        : {}),
     };
 
     try {
@@ -943,6 +951,63 @@ function LocalConfigForm({
                 }
                 className="bg-surface font-mono text-xs"
               />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label htmlFor="local-log-level" className="block text-xs font-medium text-ink">
+                  运行日志级别
+                </label>
+                <select
+                  id="local-log-level"
+                  value={draft.log?.level ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value as
+                      | NonNullable<LocalConfigModel['log']>['level']
+                      | '';
+                    setDraft({
+                      ...draft,
+                      log: omitUndefined({
+                        ...draft.log,
+                        level: value || undefined,
+                      }),
+                    });
+                  }}
+                  className="h-9 w-full rounded-xl border border-line bg-surface px-3 text-xs text-ink outline-none transition-colors focus:border-pine"
+                >
+                  <option value="">默认（常规）</option>
+                  <option value="debug">调试</option>
+                  <option value="info">常规</option>
+                  <option value="warn">仅警告与错误</option>
+                  <option value="error">仅错误</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="local-log-format" className="block text-xs font-medium text-ink">
+                  运行日志格式
+                </label>
+                <select
+                  id="local-log-format"
+                  value={draft.log?.format ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value as
+                      | NonNullable<LocalConfigModel['log']>['format']
+                      | '';
+                    setDraft({
+                      ...draft,
+                      log: omitUndefined({
+                        ...draft.log,
+                        format: value || undefined,
+                      }),
+                    });
+                  }}
+                  className="h-9 w-full rounded-xl border border-line bg-surface px-3 text-xs text-ink outline-none transition-colors focus:border-pine"
+                >
+                  <option value="">默认（结构化 JSON）</option>
+                  <option value="json">结构化 JSON</option>
+                  <option value="text">可读文本</option>
+                </select>
+              </div>
             </div>
 
             <SettingToggleRow

@@ -2,8 +2,6 @@ package web
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +11,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"path"
 	"runtime/debug"
 	"strings"
@@ -27,20 +24,15 @@ import (
 	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
 	"learningwiki/internal/domain"
+	"learningwiki/internal/logging"
 	"learningwiki/internal/webstate"
 )
 
 type requestContextKey struct{}
-type requestIDContextKey struct{}
 
 func requestFromContext(ctx context.Context) *http.Request {
 	r, _ := ctx.Value(requestContextKey{}).(*http.Request)
 	return r
-}
-
-func requestIDFromContext(ctx context.Context) string {
-	id, _ := ctx.Value(requestIDContextKey{}).(string)
-	return id
 }
 
 // Caller 抽象共享业务用例调用方，本地走 app.Service，远程走 transport.Client。
@@ -119,7 +111,9 @@ func NewHandler(opts Options) (*Handler, error) {
 	}
 	logger := opts.Logger
 	if logger == nil {
-		logger = slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		logger = logging.DefaultStderr().With("component", "web")
+	} else {
+		logger = logging.EnsureContextHandler(logger)
 	}
 
 	router := gin.New()
@@ -134,10 +128,10 @@ func NewHandler(opts Options) (*Handler, error) {
 		now:          nowFn,
 	}
 
-	// 全局 Gin 中间件：panic 兜底 → 请求 ID + 安全头 + slog/访问日志 → Origin 防护 → 会话解析 → 文档鉴权。
+	// 全局 Gin 中间件：请求 ID + 安全头 + 访问宽事件（最外层）→ panic 兜底（内层写 500，确保外层仍记宽事件）→ Origin 防护 → 会话解析 → 文档鉴权。
 	router.Use(
-		h.recoveryMiddleware(),
 		h.requestContextAndLogMiddleware(),
+		h.recoveryMiddleware(),
 		h.originMiddleware(),
 		h.authContextMiddleware(),
 		h.docsGuardMiddleware(),
@@ -204,21 +198,29 @@ func (h *Handler) toHumaError(ctx context.Context, err error) error {
 	}
 }
 
-func (h *Handler) logError(ctx context.Context, msg string, err error) {
-	h.logger.ErrorContext(ctx, msg,
-		"request_id", requestIDFromContext(ctx),
-		"error", err.Error(),
-	)
+func (h *Handler) logError(ctx context.Context, msg string, err error, extra ...slog.Attr) {
+	attrs := make([]slog.Attr, 0, 1+len(extra))
+	attrs = append(attrs, slog.String("error", err.Error()))
+	attrs = append(attrs, extra...)
+	h.logger.LogAttrs(ctx, slog.LevelError, msg, attrs...)
+}
+
+func (h *Handler) logWarn(ctx context.Context, msg string, err error, extra ...slog.Attr) {
+	attrs := make([]slog.Attr, 0, 1+len(extra))
+	if err != nil {
+		attrs = append(attrs, slog.String("error", err.Error()))
+	}
+	attrs = append(attrs, extra...)
+	h.logger.LogAttrs(ctx, slog.LevelWarn, msg, attrs...)
 }
 
 func (h *Handler) recoveryMiddleware() gin.HandlerFunc {
 	return gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, recovered any) {
-		h.logger.ErrorContext(c.Request.Context(), "http handler panic recovered",
-			"request_id", requestIDFromContext(c.Request.Context()),
-			"method", c.Request.Method,
-			"path", c.Request.URL.Path,
-			"panic", fmt.Sprint(recovered),
-			"stack", string(debug.Stack()),
+		h.logger.LogAttrs(c.Request.Context(), slog.LevelError, "http handler panic recovered",
+			slog.String("method", c.Request.Method),
+			slog.String("path", c.Request.URL.Path),
+			slog.String("panic", fmt.Sprint(recovered)),
+			slog.String("stack", string(debug.Stack())),
 		)
 		abortGinProblem(c, &domain.Problem{
 			Code:    "INTERNAL_ERROR",
@@ -228,16 +230,18 @@ func (h *Handler) recoveryMiddleware() gin.HandlerFunc {
 	})
 }
 
-func newRequestID() string {
-	var b [6]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
-}
-
 func (h *Handler) requestContextAndLogMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := h.now()
-		reqID := newRequestID()
+		reqID := ""
+		if isTrustedPeer(c.Request, h.opts.TrustedProxies) {
+			if candidate, ok := logging.SanitizeRequestID(c.GetHeader("X-Request-Id")); ok {
+				reqID = candidate
+			}
+		}
+		if reqID == "" {
+			reqID = logging.NewRequestID()
+		}
 		c.Header("X-Request-Id", reqID)
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Referrer-Policy", "same-origin")
@@ -246,7 +250,7 @@ func (h *Handler) requestContextAndLogMiddleware() gin.HandlerFunc {
 			c.Header("Cache-Control", "no-store")
 		}
 
-		ctx := context.WithValue(c.Request.Context(), requestIDContextKey{}, reqID)
+		ctx := logging.WithRequestID(c.Request.Context(), reqID)
 		ctx = context.WithValue(ctx, requestContextKey{}, c.Request)
 		c.Request = c.Request.WithContext(ctx)
 
@@ -266,28 +270,34 @@ func (h *Handler) requestContextAndLogMiddleware() gin.HandlerFunc {
 		}
 		durMs := h.now().Sub(start).Milliseconds()
 
-		// 仅记录元数据与耗时，严禁打印 Cookie、Token 或学习正文。
+		// 仅记录元数据与耗时，严禁打印 Cookie、Token、查询串凭据或学习正文。
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") || c.Request.URL.Path == "/auth/local" {
 			level := slog.LevelInfo
 			switch {
-			case status >= 500:
+			case status >= http.StatusInternalServerError:
 				level = slog.LevelError
 			case status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusTooManyRequests:
 				level = slog.LevelWarn
 			}
-			h.logger.Log(c.Request.Context(), level, "web request",
-				"request_id", reqID,
-				"method", c.Request.Method,
-				"path", c.Request.URL.Path,
-				"status", status,
-				"duration_ms", durMs,
-				"ip", ip,
-				"actor", actor,
+			attrs := make([]slog.Attr, 0, 7)
+			attrs = append(attrs,
+				slog.String("method", c.Request.Method),
+				slog.String("path", c.Request.URL.Path),
 			)
+			if route := c.FullPath(); route != "" {
+				attrs = append(attrs, slog.String("route", route))
+			}
+			attrs = append(attrs,
+				slog.Int("status", status),
+				slog.Int64("duration_ms", durMs),
+				slog.String("ip", ip),
+				slog.String("actor", actor),
+			)
+			h.logger.LogAttrs(c.Request.Context(), level, "web request", attrs...)
 		}
 
 		if shouldLogAccess(c.Request.URL.Path, ai.Settings.AccessLogEnabled) {
-			_ = h.state.RecordAccessLog(c.Request.Context(), webstate.AccessLog{
+			if err := h.state.RecordAccessLog(c.Request.Context(), webstate.AccessLog{
 				IP:        ip,
 				Actor:     actor,
 				SessionID: sessionID,
@@ -295,7 +305,9 @@ func (h *Handler) requestContextAndLogMiddleware() gin.HandlerFunc {
 				Path:      c.Request.URL.Path,
 				Status:    status,
 				UserAgent: c.Request.UserAgent(),
-			}, ai.Settings.AccessLogRetentionDays, h.now())
+			}, ai.Settings.AccessLogRetentionDays, h.now()); err != nil {
+				h.logWarn(c.Request.Context(), "record access log failed", err)
+			}
 		}
 	}
 }

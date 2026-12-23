@@ -17,6 +17,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"learningwiki/internal/logging"
 )
 
 // OAuthConfig 配置 MCP OAuth 2.1 资源服务器（RS）的验签与单人白名单。
@@ -32,6 +34,12 @@ type OAuthConfig struct {
 type WebConfig struct {
 	Enabled   bool   `toml:"enabled,omitempty" json:"enabled,omitempty" doc:"learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false）"`
 	StatePath string `toml:"state_path,omitempty" json:"state_path,omitempty" doc:"可选自定义 web.db 路径，默认与学习库同目录"`
+}
+
+// LogConfig 控制常驻服务写往 stderr 的结构化运行日志级别与格式。
+type LogConfig struct {
+	Level  string `toml:"level,omitempty" json:"level,omitempty" enum:"debug,info,warn,error" doc:"运行日志最低级别（debug、info、warn、error，默认 info；可由 LEARNINGWIKI_LOG_LEVEL 覆盖）"`
+	Format string `toml:"format,omitempty" json:"format,omitempty" enum:"json,text" doc:"运行日志输出格式（json 或 text，默认 json；可由 LEARNINGWIKI_LOG_FORMAT 覆盖）"`
 }
 
 // Config 只存凭据来源，可以安全展示。
@@ -56,6 +64,7 @@ type Config struct {
 		OAuth OAuthConfig `toml:"oauth,omitzero" json:"oauth,omitzero"`
 	} `toml:"auth" json:"auth" required:"false"`
 	Web WebConfig `toml:"web,omitzero" json:"web,omitzero" required:"false"`
+	Log LogConfig `toml:"log,omitzero" json:"log,omitzero" required:"false"`
 
 	staticTokenExplicit bool
 }
@@ -124,6 +133,8 @@ func normalizeConfig(c *Config) {
 		c.Auth.OAuth.RequiredScopes[i] = strings.TrimSpace(c.Auth.OAuth.RequiredScopes[i])
 	}
 	c.Web.StatePath = strings.TrimSpace(c.Web.StatePath)
+	c.Log.Level = strings.ToLower(strings.TrimSpace(c.Log.Level))
+	c.Log.Format = strings.ToLower(strings.TrimSpace(c.Log.Format))
 }
 
 // Validate 校验已展开路径的配置是否合法。
@@ -133,6 +144,12 @@ func (c Config) Validate() error {
 	}
 	if _, err := c.ParseTrustedProxies(); err != nil {
 		return err
+	}
+	if _, err := logging.ParseLevel(c.Log.Level); err != nil {
+		return fmt.Errorf("log.level 无效: %w", err)
+	}
+	if _, err := logging.NormalizeFormat(c.Log.Format); err != nil {
+		return fmt.Errorf("log.format 无效: %w", err)
 	}
 	switch c.Mode {
 	case "local":

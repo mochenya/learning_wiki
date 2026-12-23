@@ -16,6 +16,7 @@ import (
 
 	"learningwiki/internal/app"
 	"learningwiki/internal/config"
+	"learningwiki/internal/logging"
 	"learningwiki/internal/sqlite"
 	"learningwiki/internal/webstate"
 )
@@ -734,6 +735,7 @@ func assertOpenAPIContract(t *testing.T, raw []byte) {
 		"MetaBody":       "mode",
 		"DoctorResult":   "mode",
 		"Config":         "mode",
+		"LogConfig":      "level",
 	}
 	for schemaName, propName := range wantEnums {
 		props, _ := schemas[schemaName].(map[string]any)["properties"].(map[string]any)
@@ -741,5 +743,129 @@ func assertOpenAPIContract(t *testing.T, raw []byte) {
 		if len(enumVals) == 0 {
 			t.Fatalf("components.schemas.%s.%s 缺少 enum 约束", schemaName, propName)
 		}
+	}
+}
+
+func TestWebLoggingPanicWideEventAndProxyRequestID(t *testing.T) {
+	svc, ws, _ := setupTestService(t)
+	now := time.Date(2026, 12, 24, 2, 0, 0, 0, time.UTC)
+
+	var logBuf bytes.Buffer
+	logger, err := logging.New(&logBuf, logging.Options{Level: "info", Format: "json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	trusted := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+
+	// 1. 本机一次性登录码兑换不应把 ?code= 泄露到日志中，且受信任反代传入的 X-Request-Id 应被复用。
+	hLocal, err := NewHandler(Options{
+		Caller:         svc,
+		State:          ws,
+		Mode:           "local",
+		TrustedProxies: trusted,
+		LocalMode:      true,
+		Logger:         logger.With("component", "web"),
+		Now:            func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := hLocal.IssueBootstrapCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rBoot := httptest.NewRequest("GET", "/auth/local?code="+code, nil)
+	rBoot.Host = "127.0.0.1:8766"
+	rBoot.RemoteAddr = "127.0.0.1:50000"
+	rBoot.Header.Set("X-Request-Id", "trusted-req-001")
+	rrBoot := httptest.NewRecorder()
+	hLocal.ServeHTTP(rrBoot, rBoot)
+	if rrBoot.Code != http.StatusFound {
+		t.Fatalf("bootstrap = %d", rrBoot.Code)
+	}
+	if got := rrBoot.Header().Get("X-Request-Id"); got != "trusted-req-001" {
+		t.Fatalf("X-Request-Id = %q, want trusted-req-001", got)
+	}
+	var sessionCookie *http.Cookie
+	for _, c := range rrBoot.Result().Cookies() {
+		if c.Name == sessionCookieName {
+			sessionCookie = c
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatal("missing session cookie")
+	}
+
+	// 2. 非受信任来源伪造的 X-Request-Id 必须忽略并重新生成。
+	rUntrusted := httptest.NewRequest("GET", "/api/v1/meta", nil)
+	rUntrusted.Host = "127.0.0.1:8766"
+	rUntrusted.RemoteAddr = "198.51.100.7:50001"
+	rUntrusted.Header.Set("X-Request-Id", "spoofed-req-999")
+	rrUntrusted := httptest.NewRecorder()
+	hLocal.ServeHTTP(rrUntrusted, rUntrusted)
+	if got := rrUntrusted.Header().Get("X-Request-Id"); got == "" || got == "spoofed-req-999" {
+		t.Fatalf("untrusted X-Request-Id should be replaced, got %q", got)
+	}
+
+	// 3. Handler 发生 panic 时：内层 recovery 打 panic ERROR，外层仍必须补出 status=500 且带同 request_id 与 route 的宽事件。
+	panicCaller := panicCallerFunc(func(context.Context, string, json.RawMessage, bool) (any, error) {
+		panic("boom-in-handler")
+	})
+	hPanic, err := NewHandler(Options{
+		Caller:         panicCaller,
+		State:          ws,
+		Mode:           "local",
+		TrustedProxies: trusted,
+		LocalMode:      true,
+		Logger:         logger.With("component", "web"),
+		Now:            func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rPanic := httptest.NewRequest("GET", "/api/v1/sessions", nil)
+	rPanic.Host = "127.0.0.1:8766"
+	rPanic.RemoteAddr = "127.0.0.1:50002"
+	rPanic.Header.Set("X-Request-Id", "panic-req-00001")
+	rPanic.AddCookie(sessionCookie)
+	rrPanic := httptest.NewRecorder()
+	hPanic.ServeHTTP(rrPanic, rPanic)
+	if rrPanic.Code != http.StatusInternalServerError {
+		t.Fatalf("panic status = %d, want 500", rrPanic.Code)
+	}
+
+	rawLogs := logBuf.String()
+	for _, forbidden := range []string{code, sessionCookie.Value} {
+		if strings.Contains(rawLogs, forbidden) {
+			t.Fatalf("secret %q leaked in web logs:\n%s", forbidden, rawLogs)
+		}
+	}
+
+	var sawPanicErr, sawPanicWideEvent, sawMetaRoute bool
+	for _, line := range strings.Split(strings.TrimSpace(rawLogs), "\n") {
+		if line == "" {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("invalid json log %q: %v", line, err)
+		}
+		switch entry["msg"] {
+		case "http handler panic recovered":
+			if entry["level"] == "ERROR" && entry["request_id"] == "panic-req-00001" && entry["panic"] == "boom-in-handler" {
+				sawPanicErr = true
+			}
+		case "web request":
+			if entry["request_id"] == "panic-req-00001" && entry["level"] == "ERROR" && entry["status"] == float64(500) && entry["route"] == "/api/v1/sessions" {
+				sawPanicWideEvent = true
+			}
+			if entry["path"] == "/api/v1/meta" && entry["route"] == "/api/v1/meta" {
+				sawMetaRoute = true
+			}
+		}
+	}
+	if !sawPanicErr || !sawPanicWideEvent || !sawMetaRoute {
+		t.Fatalf("missing expected web log entries: panicErr=%v panicWide=%v metaRoute=%v\nlogs:\n%s",
+			sawPanicErr, sawPanicWideEvent, sawMetaRoute, rawLogs)
 	}
 }

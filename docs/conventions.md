@@ -9,6 +9,7 @@ cmd/learningwiki/     组装依赖、进程退出
 internal/
   cli/                Cobra 命令和终端展示，业务命令支持 --json
   config/             TOML、XDG、凭据与原子配置写回
+  logging/            统一 log/slog 构造、ctx request_id 自动注入与脱敏辅助
   transport/          官方 Go SDK，stdio、HTTP 与远程 MCP 客户端
   web/                基于 Gin + Huma v2 的 Web API v1、OpenAPI 3.1、有状态鉴权与 SPA 静态路由
   webui/              go:embed 内嵌前端静态产物（未构建前端时返回 nil 回退占位页）

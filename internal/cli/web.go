@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os/exec"
@@ -13,13 +14,29 @@ import (
 	"time"
 
 	"learningwiki/internal/app"
+	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
+	"learningwiki/internal/logging"
 	"learningwiki/internal/sqlite"
 	"learningwiki/internal/transport"
 	"learningwiki/internal/web"
 	"learningwiki/internal/webstate"
 	"learningwiki/internal/webui"
 )
+
+func newServiceLogger(cfg config.Config, stderr io.Writer) (*slog.Logger, error) {
+	opts := logging.ResolveOptions(cfg.Log.Level, cfg.Log.Format)
+	return logging.New(stderr, opts)
+}
+
+func newStdioLogger(cfg config.Config, stderr io.Writer) (*slog.Logger, error) {
+	opts := logging.ResolveOptions(cfg.Log.Level, cfg.Log.Format)
+	if opts.Level == "" {
+		// stdio 模式默认仅向 stderr 记录 ERROR，避免向 MCP 客户端输出常规 INFO 噪音。
+		opts.Level = "error"
+	}
+	return logging.New(stderr, opts)
+}
 
 type cliLocalAdmin struct {
 	customPath string
@@ -70,9 +87,17 @@ func (a *cliLocalAdmin) Backup(ctx context.Context, dst string) error {
 	return a.db.Backup(ctx, dst)
 }
 
-func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, db *sqlite.Store) error {
+func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, db *sqlite.Store, stderr io.Writer) error {
+	rootLogger, err := newServiceLogger(cfg, stderr)
+	if err != nil {
+		return err
+	}
+	mcpServer := transport.ServerWithLogger(service, rootLogger.With("component", "mcp"))
 	if !cfg.Web.Enabled {
-		return transport.ServeHTTPWithWeb(ctx, cfg, transport.Server(service), nil, db.Ping)
+		return transport.ServeHTTPWithOptions(ctx, cfg, mcpServer, transport.ServeOptions{
+			ReadyCheck: db.Ping,
+			Logger:     rootLogger,
+		})
 	}
 	statePath, err := cfg.WebStatePath()
 	if err != nil {
@@ -103,6 +128,7 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 		LocalMode:         false,
 		LocalAdmin:        nil,
 		StaticFS:          webui.FS(),
+		Logger:            rootLogger.With("component", "web"),
 	})
 	if err != nil {
 		return err
@@ -116,7 +142,11 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 		}
 		return nil
 	}
-	return transport.ServeHTTPWithWeb(ctx, cfg, transport.Server(service), webHandler, readyCheck)
+	return transport.ServeHTTPWithOptions(ctx, cfg, mcpServer, transport.ServeOptions{
+		WebHandler: webHandler,
+		ReadyCheck: readyCheck,
+		Logger:     rootLogger,
+	})
 }
 
 func runWebCommand(
@@ -129,7 +159,13 @@ func runWebCommand(
 	listenAddr string,
 	noOpen bool,
 	stdout io.Writer,
+	stderr io.Writer,
 ) error {
+	rootLogger, err := newServiceLogger(cfg, stderr)
+	if err != nil {
+		return err
+	}
+	serverLogger := rootLogger.With("component", "http_server")
 	if strings.TrimSpace(listenAddr) == "" {
 		listenAddr = "127.0.0.1:0"
 	}
@@ -197,6 +233,7 @@ func runWebCommand(
 		LocalMode:         isLoopback,
 		LocalAdmin:        localAdmin,
 		StaticFS:          webui.FS(),
+		Logger:            rootLogger.With("component", "web"),
 	})
 	if err != nil {
 		return err
@@ -224,12 +261,21 @@ func runWebCommand(
 	} else {
 		fmt.Fprintf(stdout, "Learning Wiki Web 已启动：%s\n", baseURL)
 	}
+	// 仅向 stderr 记录监听地址与模式元信息，绝不记录含一次性登录码的 openURL。
+	serverLogger.LogAttrs(ctx, slog.LevelInfo, "web server listening",
+		slog.String("listen", ln.Addr().String()),
+		slog.Bool("tls", cfg.Server.Cert != ""),
+		slog.Bool("local_mode", isLoopback),
+		slog.String("mode", cfg.Mode),
+		slog.String("version", buildinfo.Version),
+	)
 	if !noOpen && isLoopback {
 		go openBrowser(openURL)
 	}
 
 	srv := &http.Server{
 		Handler:           handler,
+		ErrorLog:          logging.NewStdErrorLogger(serverLogger),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       time.Minute,
@@ -247,11 +293,19 @@ func runWebCommand(
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
+		serverLogger.LogAttrs(ctx, slog.LevelError, "web server exited", slog.String("error", err.Error()))
 		return err
 	case <-ctx.Done():
+		serverLogger.LogAttrs(context.Background(), slog.LevelInfo, "web server shutting down")
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return srv.Shutdown(shutdown)
+		err := srv.Shutdown(shutdown)
+		if err != nil {
+			serverLogger.LogAttrs(context.Background(), slog.LevelError, "web server shutdown failed", slog.String("error", err.Error()))
+			return err
+		}
+		serverLogger.LogAttrs(context.Background(), slog.LevelInfo, "web server stopped")
+		return nil
 	}
 }
 

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"crypto/subtle"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -347,6 +348,13 @@ func (h *Handler) registerAuthAndAdminRoutes(publicGroup, adminGroup, localGroup
 	}
 }
 
+// recordAuthEvent 写入安全审计事件；失败时降级记录 WARN 日志，不阻断主流程。
+func (h *Handler) recordAuthEvent(ctx context.Context, ev webstate.AuthEvent, now time.Time) {
+	if err := h.state.RecordAuthEvent(ctx, ev, now); err != nil {
+		h.logWarn(ctx, "record auth event failed", err, slog.String("event", ev.Event))
+	}
+}
+
 // handleLocalBootstrap 是仅本机回环模式挂载的浏览器一次性兑换跳转入口，不暴露在 OpenAPI 中。
 func (h *Handler) handleLocalBootstrap(c *gin.Context) {
 	now := h.now()
@@ -373,7 +381,7 @@ func (h *Handler) handleLocalBootstrap(c *gin.Context) {
 		abortGinProblem(c, err)
 		return
 	}
-	_ = h.state.RecordAuthEvent(c.Request.Context(), webstate.AuthEvent{
+	h.recordAuthEvent(c.Request.Context(), webstate.AuthEvent{
 		Event:     "login_ok",
 		IP:        ai.IP,
 		UserAgent: ai.UserAgent,
@@ -426,7 +434,7 @@ func (h *Handler) opLogin(ctx context.Context, input *LoginInput) (*LoginOutput,
 		return nil, h.toHumaError(ctx, domain.Invalid("token", "请输入访问密钥"))
 	}
 	if subtle.ConstantTimeCompare([]byte(input.Body.Token), []byte(h.opts.StaticToken)) != 1 {
-		_ = h.state.RecordAuthEvent(ctx, webstate.AuthEvent{
+		h.recordAuthEvent(ctx, webstate.AuthEvent{
 			Event:     "login_fail",
 			IP:        ai.IP,
 			UserAgent: ai.UserAgent,
@@ -454,7 +462,7 @@ func (h *Handler) opLogin(ctx context.Context, input *LoginInput) (*LoginOutput,
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	_ = h.state.RecordAuthEvent(ctx, webstate.AuthEvent{
+	h.recordAuthEvent(ctx, webstate.AuthEvent{
 		Event:     "login_ok",
 		IP:        ai.IP,
 		UserAgent: ai.UserAgent,
@@ -474,7 +482,7 @@ func (h *Handler) opLogout(ctx context.Context, _ *struct{}) (*LogoutOutput, err
 	if _, err := h.state.RevokeSession(ctx, ai.Session.ID); err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	_ = h.state.RecordAuthEvent(ctx, webstate.AuthEvent{
+	h.recordAuthEvent(ctx, webstate.AuthEvent{
 		Event:     "logout",
 		IP:        ai.IP,
 		UserAgent: ai.UserAgent,
@@ -522,7 +530,7 @@ func (h *Handler) opRevokeAuthSession(ctx context.Context, input *AuthSessionIDI
 	if !ok {
 		return nil, h.toHumaError(ctx, &domain.Problem{Code: "NOT_FOUND", Field: "id", Message: "找不到指定登录会话"})
 	}
-	_ = h.state.RecordAuthEvent(ctx, webstate.AuthEvent{
+	h.recordAuthEvent(ctx, webstate.AuthEvent{
 		Event:     "kick",
 		IP:        ai.IP,
 		UserAgent: ai.UserAgent,
@@ -545,7 +553,7 @@ func (h *Handler) opRevokeOtherAuthSessions(ctx context.Context, input *RevokeOt
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	_ = h.state.RecordAuthEvent(ctx, webstate.AuthEvent{
+	h.recordAuthEvent(ctx, webstate.AuthEvent{
 		Event:     "kick",
 		IP:        ai.IP,
 		UserAgent: ai.UserAgent,
@@ -567,7 +575,7 @@ func (h *Handler) opPatchWebSettings(ctx context.Context, input *PatchWebSetting
 		return nil, h.toHumaError(ctx, err)
 	}
 	if len(changes) > 0 {
-		_ = h.state.RecordAuthEvent(ctx, webstate.AuthEvent{
+		h.recordAuthEvent(ctx, webstate.AuthEvent{
 			Event:     "settings_updated",
 			IP:        ai.IP,
 			UserAgent: ai.UserAgent,
@@ -626,7 +634,7 @@ func (h *Handler) opLocalSaveConfig(ctx context.Context, input *SaveLocalConfigI
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	_ = h.state.RecordAuthEvent(ctx, webstate.AuthEvent{
+	h.recordAuthEvent(ctx, webstate.AuthEvent{
 		Event:     "settings_updated",
 		IP:        ai.IP,
 		UserAgent: ai.UserAgent,

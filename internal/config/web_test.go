@@ -22,6 +22,8 @@ func TestWebConfigSaveAndReload(t *testing.T) {
 	c.Server.TrustedProxies = []string{"127.0.0.1", "::1/128", "10.0.0.0/8"}
 	c.Auth.Env = "LEARNINGWIKI_TOKEN"
 	c.Web.Enabled = true
+	c.Log.Level = "DEBUG"
+	c.Log.Format = "TEXT"
 
 	if err := Save(cfgPath, c); err != nil {
 		t.Fatalf("Save: %v", err)
@@ -40,6 +42,9 @@ func TestWebConfigSaveAndReload(t *testing.T) {
 	}
 	if !got.Web.Enabled {
 		t.Fatal("expected web.enabled = true")
+	}
+	if got.Log.Level != "debug" || got.Log.Format != "text" {
+		t.Fatalf("got.Log = %+v, want {Level:debug Format:text}", got.Log)
 	}
 	prefixes, err := got.ParseTrustedProxies()
 	if err != nil || len(prefixes) != 3 {
@@ -78,6 +83,14 @@ func TestWebConfigRejectsInvalid(t *testing.T) {
 		{
 			name: "non-loopback listen without tls",
 			edit: func(c *Config) { c.Server.Listen = "0.0.0.0:8765" },
+		},
+		{
+			name: "invalid log level",
+			edit: func(c *Config) { c.Log.Level = "trace" },
+		},
+		{
+			name: "invalid log format",
+			edit: func(c *Config) { c.Log.Format = "yaml" },
 		},
 	}
 

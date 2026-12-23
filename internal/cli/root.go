@@ -223,16 +223,20 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		}
 		switch action {
 		case "stdio":
-			return transport.Server(service).Run(ctx, &mcp.StdioTransport{})
+			logger, err := newStdioLogger(cfg, cmd.ErrOrStderr())
+			if err != nil {
+				return err
+			}
+			return transport.ServerWithLogger(service, logger.With("component", "mcp")).Run(ctx, &mcp.StdioTransport{})
 		case "http":
-			return serveMCPHTTP(ctx, cfg, service, db)
+			return serveMCPHTTP(ctx, cfg, service, db, cmd.ErrOrStderr())
 		}
 		backend = service
 	}
 	if action == "web" {
 		listen, _ := cmd.Flags().GetString("listen")
 		noOpen, _ := cmd.Flags().GetBool("no-open")
-		return runWebCommand(ctx, cfg, o.file, backend, localDB, remoteClient, listen, noOpen, cmd.OutOrStdout())
+		return runWebCommand(ctx, cfg, o.file, backend, localDB, remoteClient, listen, noOpen, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	}
 	if action == "tree" {
 		all, err := tree(ctx, backend)

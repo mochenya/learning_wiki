@@ -523,6 +523,7 @@ export interface components {
         };
         Config: {
             auth?: components["schemas"]["ConfigAuthStruct"];
+            log?: components["schemas"]["LogConfig"];
             /**
              * @description 运行模式：local（本地 SQLite）或 remote（远程 MCP）
              * @enum {string}
@@ -634,6 +635,18 @@ export interface components {
             path: string;
             /** @description 保存后为 true，提示监听地址、存储路径等启动项需重启生效 */
             restart_required?: boolean;
+        };
+        LogConfig: {
+            /**
+             * @description 运行日志输出格式（json 或 text，默认 json；可由 LEARNINGWIKI_LOG_FORMAT 覆盖）
+             * @enum {string}
+             */
+            format?: "json" | "text";
+            /**
+             * @description 运行日志最低级别（debug、info、warn、error，默认 info；可由 LEARNINGWIKI_LOG_LEVEL 覆盖）
+             * @enum {string}
+             */
+            level?: "debug" | "info" | "warn" | "error";
         };
         LoginBody: {
             /** @description 可选自定义设备备注名（如“主力笔记本”）；留空时由 User-Agent 自动识别 */

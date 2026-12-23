@@ -306,6 +306,9 @@
           "auth": {
             "$ref": "#/components/schemas/ConfigAuthStruct"
           },
+          "log": {
+            "$ref": "#/components/schemas/LogConfig"
+          },
           "mode": {
             "description": "运行模式：local（本地 SQLite）或 remote（远程 MCP）",
             "enum": [
@@ -606,6 +609,30 @@
           "path",
           "config"
         ],
+        "type": "object"
+      },
+      "LogConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "description": "运行日志输出格式（json 或 text，默认 json；可由 LEARNINGWIKI_LOG_FORMAT 覆盖）",
+            "enum": [
+              "json",
+              "text"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "description": "运行日志最低级别（debug、info、warn、error，默认 info；可由 LEARNINGWIKI_LOG_LEVEL 覆盖）",
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "LoginBody": {

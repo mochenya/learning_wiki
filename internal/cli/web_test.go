@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -111,10 +112,10 @@ func TestWebCLILocalCommandBootstrapFlow(t *testing.T) {
 		pr <- line
 	}()
 
+	var stderrBuf syncBuffer
 	errCh := make(chan error, 1)
 	go func() {
-		var stderr bytes.Buffer
-		errCh <- Run(ctx, []string{"web", "--listen", "127.0.0.1:0", "--no-open"}, nil, pw, &stderr)
+		errCh <- Run(ctx, []string{"web", "--listen", "127.0.0.1:0", "--no-open"}, nil, pw, &stderrBuf)
 	}()
 
 	var bootstrapURL string
@@ -170,6 +171,34 @@ func TestWebCLILocalCommandBootstrapFlow(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for web command shutdown")
 	}
+
+	rawErr := stderrBuf.String()
+	_, code, _ := strings.Cut(bootstrapURL, "code=")
+	if code != "" && strings.Contains(rawErr, code) {
+		t.Fatalf("bootstrap code leaked in stderr logs:\n%s", rawErr)
+	}
+	for _, want := range []string{`"msg":"web server listening"`, `"msg":"web request"`, `"msg":"web server shutting down"`, `"msg":"web server stopped"`} {
+		if !strings.Contains(rawErr, want) {
+			t.Fatalf("expected %s in stderr logs, got:\n%s", want, rawErr)
+		}
+	}
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 type lineSniffer struct {

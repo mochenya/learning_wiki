@@ -5,8 +5,10 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -42,6 +44,10 @@ type HTTPOptions struct {
 	WebHandler http.Handler
 	// ReadyCheck 非空时由 GET /readyz 调用；返回非 nil 错误时响应 503，不暴露错误详情。
 	ReadyCheck func(context.Context) error
+	// TrustedProxies 声明受信任反代白名单，仅命中时才读取转发 IP 与 X-Request-Id。
+	TrustedProxies []netip.Prefix
+	// Logger 为空时默认写入 stderr（JSON，INFO 级别）。
+	Logger *slog.Logger
 }
 
 type jwtVerifier struct {
@@ -49,9 +55,10 @@ type jwtVerifier struct {
 	resource        string
 	allowedSubjects map[string]struct{}
 	kf              keyfunc.Keyfunc
+	logger          *slog.Logger
 }
 
-func newJWTVerifier(ctx context.Context, publicURL string, oauthCfg config.OAuthConfig, client *http.Client) (*jwtVerifier, error) {
+func newJWTVerifier(ctx context.Context, publicURL string, oauthCfg config.OAuthConfig, client *http.Client, logger *slog.Logger) (*jwtVerifier, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
@@ -90,11 +97,13 @@ func newJWTVerifier(ctx context.Context, publicURL string, oauthCfg config.OAuth
 		resource:        publicURL,
 		allowedSubjects: subjects,
 		kf:              kf,
+		logger:          logger,
 	}, nil
 }
 
 func (v *jwtVerifier) Verify(ctx context.Context, raw string) (*auth.TokenInfo, error) {
 	if strings.Count(raw, ".") != 2 {
+		v.recordReject(ctx, "malformed_jwt", nil)
 		return nil, auth.ErrInvalidToken
 	}
 	claims := jwt.MapClaims{}
@@ -105,23 +114,33 @@ func (v *jwtVerifier) Verify(ctx context.Context, raw string) (*auth.TokenInfo, 
 		jwt.WithLeeway(oauthClockSkew),
 	)
 	if err != nil || !token.Valid {
+		reason := "jwt_parse_failed"
+		if errors.Is(err, jwt.ErrTokenExpired) {
+			reason = "jwt_expired"
+		}
+		v.recordReject(ctx, reason, err)
 		return nil, auth.ErrInvalidToken
 	}
 	aud, err := claims.GetAudience()
 	if err != nil || !oauthex.MatchesResource(aud, v.resource) {
+		v.recordReject(ctx, "audience_mismatch", err)
 		return nil, auth.ErrInvalidToken
 	}
 	sub, err := claims.GetSubject()
 	if err != nil {
+		v.recordReject(ctx, "missing_subject", err)
 		return nil, auth.ErrInvalidToken
 	}
 	if _, ok := v.allowedSubjects[sub]; !ok {
+		v.recordReject(ctx, "subject_not_allowed", nil)
 		return nil, auth.ErrInvalidToken
 	}
 	exp, err := claims.GetExpirationTime()
 	if err != nil || exp == nil {
+		v.recordReject(ctx, "missing_expiration", err)
 		return nil, auth.ErrInvalidToken
 	}
+	setMCPAuthMethod(ctx, "oauth_jwt")
 	return &auth.TokenInfo{
 		UserID:     sub,
 		Scopes:     extractScopes(claims),
@@ -129,10 +148,23 @@ func (v *jwtVerifier) Verify(ctx context.Context, raw string) (*auth.TokenInfo, 
 	}, nil
 }
 
+func (v *jwtVerifier) recordReject(ctx context.Context, reason string, err error) {
+	setMCPRejectReason(ctx, reason)
+	if v.logger != nil && v.logger.Enabled(ctx, slog.LevelDebug) {
+		// 仅记录失败分类与校验错误原因，绝不打印原始 JWT。
+		attrs := []slog.Attr{slog.String("reason", reason)}
+		if err != nil {
+			attrs = append(attrs, slog.String("error", err.Error()))
+		}
+		v.logger.LogAttrs(ctx, slog.LevelDebug, "oauth jwt rejected", attrs...)
+	}
+}
+
 func newDualVerifier(staticToken string, requiredScopes []string, jwtv *jwtVerifier) auth.TokenVerifier {
 	scopesCopy := slices.Clone(requiredScopes)
 	return func(ctx context.Context, raw string, _ *http.Request) (*auth.TokenInfo, error) {
 		if staticToken != "" && subtle.ConstantTimeCompare([]byte(raw), []byte(staticToken)) == 1 {
+			setMCPAuthMethod(ctx, "static_token")
 			// RequireBearerToken 要求 TokenInfo 携带过期时间；此处仅给已通过静态校验的本地/远程 CLI 凭据短窗口，
 			// 不开启全局 AllowMissingExpiration，以免放宽对 OAuth JWT exp 的强制校验。
 			return &auth.TokenInfo{
@@ -142,6 +174,7 @@ func newDualVerifier(staticToken string, requiredScopes []string, jwtv *jwtVerif
 			}, nil
 		}
 		if jwtv == nil {
+			setMCPRejectReason(ctx, "invalid_static_token")
 			return nil, auth.ErrInvalidToken
 		}
 		return jwtv.Verify(ctx, raw)

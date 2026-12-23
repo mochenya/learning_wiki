@@ -225,7 +225,9 @@ func (h *Handler) authContextMiddleware() gin.HandlerFunc {
 			if ok {
 				state.Authenticated = true
 				state.Session = sess
-				_ = h.state.TouchSession(c.Request.Context(), sess, state.IP, now, touchInterval)
+				if touchErr := h.state.TouchSession(c.Request.Context(), sess, state.IP, now, touchInterval); touchErr != nil {
+					h.logWarn(c.Request.Context(), "touch web session failed", touchErr)
+				}
 			} else {
 				clearCookie := h.buildClearCookie(c.Request)
 				http.SetCookie(c.Writer, &clearCookie)
