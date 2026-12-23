@@ -59,6 +59,11 @@ jobs:
       - name: Check binary
         run: ./bin/learningwiki version --verbose
 
+      - name: Smoke test embedded Web UI
+        run: |
+          pnpm --dir web exec playwright install chromium --only-shell
+          pnpm --dir web run e2e
+
   install:
     strategy:
       matrix:

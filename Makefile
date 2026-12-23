@@ -1,7 +1,7 @@
 BINDIR ?= $(HOME)/.local/bin
 BINARY := learningwiki$(shell go env GOEXE)
 
-.PHONY: build build-all install test check fmt openapi web-api web-check web-build dist clean help
+.PHONY: build build-all install test check fmt openapi web-api web-check web-build web-e2e dist clean help
 
 build:
 	@sh scripts/build.sh build
@@ -31,6 +31,9 @@ web-api:
 web-check:
 	pnpm --dir web run check
 
+web-e2e: build-all
+	pnpm --dir web run e2e
+
 web-build:
 	pnpm --dir web run build
 	find internal/webui/dist -mindepth 1 ! -name '.gitkeep' -delete
@@ -55,5 +58,6 @@ help:
 	@echo 'web-api   根据 docs/openapi.json 生成 web/src/api/schema.d.ts'
 	@echo 'web-check 运行前端格式化校验、Oxlint、tsc 类型检查和 Vitest'
 	@echo 'web-build 构建前端静态产物并同步到 internal/webui/dist'
+	@echo 'web-e2e   构建完整程序并运行 Chromium 端到端测试'
 	@echo 'dist      构建前端并从干净发布标签打包到 dist/'
 	@echo 'clean     删除构建产物（保留发布包与 .gitkeep）'

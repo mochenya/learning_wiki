@@ -33,7 +33,7 @@ web/                  pnpm + Vite + React 19 + TypeScript 前端工程（TanStac
 
 - 遵循 [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) 和 [Go Doc Comments](https://go.dev/doc/comment)。导出函数、方法、接口及接口方法按 Go Doc 写简洁中文注释，说明调用契约、返回值或副作用。内部只解释不直观的约束和取舍，不复述实现。
 - 传递请求上下文，及时释放资源，保留可判断的错误原因。日志只写 stderr，不泄露凭据和学习正文。
-- 按风险测试，不以覆盖率为指标。重点覆盖领域不变量、事务回滚、安全边界、跨模式隔离、自定义框架接缝和并发状态；不对框架自带校验、纯透传薄壳或琐碎展示细节做过度测试。涉及共享状态跑竞态检测（`make check`），禁止在个人库做写入测试。
+- 按风险选能验证行为的最小范围。合并、引用和 DAG 规则用单测，事务、检索和权限边界用临时 SQLite 与 HTTP 集成测试。用例名或注释说明业务约束，修复可复现缺陷优先补回归测试。避免重复测试框架或追求覆盖率数字。涉及共享状态跑竞态检测（`make check`），禁止在个人库做写入测试。
 - 提交前格式化改动文件，执行 `go vet ./...`、`go test ./...`。按独立变更使用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/)，例如 `feat(session): 支持联合创建概念`、`fix(search): 补齐中文短词匹配`。
 
 ## 前端架构与工程规范（`web/`）
@@ -58,6 +58,7 @@ web/src/
 - **OpenAPI 单真源**：`web/src/api/schema.d.ts` 由 `make web-api` 从 [docs/openapi.json](../docs/openapi.json) 自动生成，禁止手改；开启 TypeScript `strict` 与 `noUncheckedIndexedAccess`，CI 校验规范与生成类型零漂移。
 - **Tailwind CSS v4 视觉令牌与文案规范**：在 [web/src/index.css](../web/src/index.css) 通过 `@theme` 集中声明语义化颜色、字体与圆角变量，业务组件禁止散落硬编码色值。界面文案保持清晰、直白、面向使用者，不向界面泄露内部字段名、数据表名或无关比喻，且忠实遵守“不做掌握度评分、四层事实分开展示”的核心原则。
 - **注释、静态检查与测试**：遵循前端生态规范，导出组件、Hook、类型与非直观模块使用标准中文 JSDoc/TSDoc（`/** ... */`），内部以简洁 `//` 说明约束与边界。提交前端改动前执行 `make web-check`（`oxfmt --check`、`oxlint`、`tsc --noEmit`、`vitest run`）。Vitest 重点测试纯逻辑（多父级图谱构图、错误解析、权限矩阵），不做脆弱的样式快照测试。
+- **浏览器冒烟测试**：首次执行 `pnpm --dir web exec playwright install chromium --only-shell`，再用 `make web-e2e` 构建并验证完整程序。仅覆盖关键跨页面流程，每例独立临时库，按可见行为断言，避免固定等待。
 - **单二进制嵌入**：`make web-build` 将 `web/dist` 同步到 `internal/webui/dist`（已被 `.gitignore` 忽略，仅保留 `.gitkeep`），`make build-all` 和发布流程自动打入单二进制；纯 Go 开发与 `go test ./...` 不依赖 Node。
 
 ## 构建与发布

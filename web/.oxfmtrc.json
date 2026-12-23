@@ -5,5 +5,5 @@
   "singleQuote": true,
   "semi": true,
   "trailingComma": "all",
-  "ignorePatterns": ["src/api/schema.d.ts", "dist/**", "pnpm-lock.yaml"]
+  "ignorePatterns": ["src/api/schema.d.ts", "dist/**", "test-results/**", "pnpm-lock.yaml"]
 }
