@@ -1,18 +1,17 @@
 {
   "name": "learningwiki-web",
-  "private": true,
   "version": "0.1.0",
+  "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.25.1",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "gen:api": "openapi-typescript ../docs/openapi.json -o ./src/api/schema.d.ts",
-    "lint": "oxlint src",
-    "format": "oxfmt src",
-    "format:check": "oxfmt --check src",
-    "typecheck": "tsc --noEmit",
+    "gen:api": "pnpm --dir tools/openapi run generate",
+    "lint": "oxlint --deny-warnings src vite.config.ts",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test"
   },
@@ -41,12 +40,12 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
-    "openapi-typescript": "^7.13.0",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5.9.3",
+    "typescript": "~7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
-  }
+  },
+  "packageManager": "pnpm@12.30.1"
 }

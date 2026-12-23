@@ -1,3 +1,4 @@
+import { omitUndefined } from '@/lib/omitUndefined';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
@@ -93,18 +94,20 @@ export function AtlasPage() {
 
   const graph = useMemo(
     () =>
-      buildAtlasGraph({
-        concepts,
-        activeConceptDetail: activeConceptQuery.data,
-        attachedSessions:
-          showSessions && activeConceptId && attachedSessionsQuery.data
-            ? { conceptId: activeConceptId, sessions: attachedSessionsQuery.data.items }
-            : undefined,
-        pinnedPositions,
-        showDomains,
-        showTopics,
-        showSessions,
-      }),
+      buildAtlasGraph(
+        omitUndefined({
+          concepts,
+          activeConceptDetail: activeConceptQuery.data,
+          attachedSessions:
+            showSessions && activeConceptId && attachedSessionsQuery.data
+              ? { conceptId: activeConceptId, sessions: attachedSessionsQuery.data.items }
+              : undefined,
+          pinnedPositions,
+          showDomains,
+          showTopics,
+          showSessions,
+        }),
+      ),
     [
       concepts,
       activeConceptQuery.data,

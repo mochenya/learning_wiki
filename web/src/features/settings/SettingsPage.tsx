@@ -1,3 +1,4 @@
+import { omitUndefined } from '@/lib/omitUndefined';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
@@ -692,31 +693,31 @@ function LocalConfigForm({
     const payload: LocalConfigModel = {
       mode: draft.mode ?? 'local',
       storage: { path: draft.storage?.path?.trim() || '' },
-      remote: { url: draft.remote?.url?.trim() || undefined },
-      server: {
+      remote: omitUndefined({ url: draft.remote?.url?.trim() || undefined }),
+      server: omitUndefined({
         listen: draft.server?.listen?.trim() || '127.0.0.1:8765',
         public_url: draft.server?.public_url?.trim() || undefined,
         tls_cert_file: draft.server?.tls_cert_file?.trim() || undefined,
         tls_key_file: draft.server?.tls_key_file?.trim() || undefined,
         trusted_proxies: trustedProxies.length > 0 ? trustedProxies : undefined,
-      },
-      auth: {
+      }),
+      auth: omitUndefined({
         token_env: authSource === 'env' ? draft.auth?.token_env?.trim() || undefined : undefined,
         token_file: authSource === 'file' ? draft.auth?.token_file?.trim() || undefined : undefined,
         oauth: draft.auth?.oauth?.enabled
-          ? {
+          ? omitUndefined({
               enabled: true,
               issuer: draft.auth.oauth.issuer?.trim() || undefined,
               jwks_url: draft.auth.oauth.jwks_url?.trim() || undefined,
               allowed_subjects: allowedSubjects.length > 0 ? allowedSubjects : undefined,
               required_scopes: requiredScopes.length > 0 ? requiredScopes : undefined,
-            }
+            })
           : { enabled: false },
-      },
-      web: {
+      }),
+      web: omitUndefined({
         enabled: Boolean(draft.web?.enabled),
         state_path: draft.web?.state_path?.trim() || undefined,
-      },
+      }),
     };
 
     try {

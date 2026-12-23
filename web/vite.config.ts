@@ -25,6 +25,7 @@ export default defineConfig({
     },
   },
   build: {
+    target: 'es2026',
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
@@ -34,7 +35,10 @@ export default defineConfig({
           groups: [
             { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: 'vendor-tanstack', test: /node_modules[\\/]@tanstack[\\/]/ },
-            { name: 'vendor-markdown', test: /node_modules[\\/](react-markdown|remark-|rehype-|unified|mdast-|micromark|hast-)/ },
+            {
+              name: 'vendor-markdown',
+              test: /node_modules[\\/](react-markdown|remark-|rehype-|unified|mdast-|micromark|hast-)/,
+            },
             { name: 'vendor-graph', test: /node_modules[\\/]d3-/ },
           ],
         },
@@ -43,6 +47,6 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 });

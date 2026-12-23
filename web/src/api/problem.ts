@@ -1,3 +1,4 @@
+import { omitUndefined } from '@/lib/omitUndefined';
 import type { components } from './schema';
 
 /** 后端统一错误响应结构。 */
@@ -9,9 +10,9 @@ export type ProblemBody = components['schemas']['ProblemError'];
 export class ApiProblemError extends Error {
   readonly status: number;
   readonly code: string;
-  readonly field?: string;
-  readonly hint?: string;
-  readonly retryAfterSeconds?: number;
+  readonly field: string | undefined;
+  readonly hint: string | undefined;
+  readonly retryAfterSeconds: number | undefined;
 
   constructor(status: number, problem: ProblemBody, retryAfterSeconds?: number) {
     super(problem.message);
@@ -57,7 +58,11 @@ export function toApiProblemError(
       typeof record.message === 'string' && record.message ? record.message : '请求未能完成';
     const field = typeof record.field === 'string' && record.field ? record.field : undefined;
     const hint = typeof record.hint === 'string' && record.hint ? record.hint : undefined;
-    return new ApiProblemError(status, { code, field, message, hint }, retryAfterSeconds);
+    return new ApiProblemError(
+      status,
+      omitUndefined({ code, field, message, hint }),
+      retryAfterSeconds,
+    );
   }
   return new ApiProblemError(
     status,

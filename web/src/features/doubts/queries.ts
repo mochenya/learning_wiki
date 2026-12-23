@@ -1,3 +1,4 @@
+import { omitUndefined } from '@/lib/omitUndefined';
 import { infiniteQueryOptions } from '@tanstack/react-query';
 import { apiClient, unwrapApi } from '@/api/client';
 import type { components } from '@/api/schema';
@@ -26,7 +27,7 @@ export function mapDoubtPresetToStatuses(preset: DoubtFilterPreset): DoubtStatus
  */
 export function doubtsInfiniteQueryOptions(filter: {
   preset: DoubtFilterPreset;
-  conceptId?: string;
+  conceptId?: string | undefined;
 }) {
   return infiniteQueryOptions({
     queryKey: ['doubts', filter] as const,
@@ -34,12 +35,12 @@ export function doubtsInfiniteQueryOptions(filter: {
     queryFn: async ({ pageParam }) => {
       const res = await apiClient.GET('/api/v1/doubts', {
         params: {
-          query: {
+          query: omitUndefined({
             concept_id: filter.conceptId || undefined,
             status: mapDoubtPresetToStatuses(filter.preset),
             limit: 20,
             cursor: pageParam,
-          },
+          }),
         },
       });
       return unwrapApi(res);

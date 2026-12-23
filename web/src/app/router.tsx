@@ -140,8 +140,8 @@ const shellRoute = createRoute({
 });
 
 export interface AtlasSearchParams {
-  node?: string;
-  kind?: 'concept' | 'session';
+  node?: string | undefined;
+  kind?: 'concept' | 'session' | undefined;
 }
 
 const atlasRoute = createRoute({
@@ -167,9 +167,9 @@ const conceptDetailRoute = createRoute({
 });
 
 export interface SessionsSearchParams {
-  q?: string;
-  concept?: string;
-  provider?: string;
+  q?: string | undefined;
+  concept?: string | undefined;
+  provider?: string | undefined;
 }
 
 const sessionsRoute = createRoute({
@@ -190,8 +190,8 @@ const sessionDetailRoute = createRoute({
 });
 
 export interface DoubtsSearchParams {
-  status?: DoubtFilterPreset;
-  concept?: string;
+  status?: DoubtFilterPreset | undefined;
+  concept?: string | undefined;
 }
 
 const doubtsRoute = createRoute({

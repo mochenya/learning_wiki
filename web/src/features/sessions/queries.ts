@@ -1,3 +1,4 @@
+import { omitUndefined } from '@/lib/omitUndefined';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { apiClient, unwrapApi } from '@/api/client';
 import type { components } from '@/api/schema';
@@ -6,11 +7,11 @@ export type SessionSummary = components['schemas']['SessionSummary'];
 export type SessionDetail = components['schemas']['Session'];
 
 export interface SessionListFilter {
-  query?: string;
-  concept_id?: string;
-  provider?: string;
-  from?: string;
-  to?: string;
+  query?: string | undefined;
+  concept_id?: string | undefined;
+  provider?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
   limit?: number;
 }
 
@@ -32,7 +33,7 @@ export function sessionListInfiniteQueryOptions(filter: SessionListFilter) {
     queryFn: async ({ pageParam }) => {
       const res = await apiClient.GET('/api/v1/sessions', {
         params: {
-          query: {
+          query: omitUndefined({
             query: filter.query || undefined,
             concept_id: filter.concept_id || undefined,
             provider: filter.provider || undefined,
@@ -40,7 +41,7 @@ export function sessionListInfiniteQueryOptions(filter: SessionListFilter) {
             to: filter.to || undefined,
             limit: filter.limit ?? 20,
             cursor: pageParam,
-          },
+          }),
         },
       });
       return unwrapApi(res);

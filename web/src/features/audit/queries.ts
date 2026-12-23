@@ -1,3 +1,4 @@
+import { omitUndefined } from '@/lib/omitUndefined';
 import { infiniteQueryOptions } from '@tanstack/react-query';
 import { apiClient, unwrapApi } from '@/api/client';
 import type { components } from '@/api/schema';
@@ -8,19 +9,22 @@ export type AccessActorFilter = components['schemas']['AccessLog']['actor'];
 /**
  * 分页拉取安全审计事件。
  */
-export function authEventsInfiniteQueryOptions(filter: { event?: AuthEventFilter; ip?: string }) {
+export function authEventsInfiniteQueryOptions(filter: {
+  event?: AuthEventFilter | undefined;
+  ip?: string | undefined;
+}) {
   return infiniteQueryOptions({
     queryKey: ['audit', 'auth-events', filter] as const,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const res = await apiClient.GET('/api/v1/web/logs/auth', {
         params: {
-          query: {
+          query: omitUndefined({
             event: filter.event,
             ip: filter.ip || undefined,
             limit: 30,
             cursor: pageParam,
-          },
+          }),
         },
       });
       return unwrapApi(res);
@@ -33,19 +37,22 @@ export function authEventsInfiniteQueryOptions(filter: { event?: AuthEventFilter
 /**
  * 分页拉取 API 访问记录。
  */
-export function accessLogsInfiniteQueryOptions(filter: { actor?: AccessActorFilter; ip?: string }) {
+export function accessLogsInfiniteQueryOptions(filter: {
+  actor?: AccessActorFilter | undefined;
+  ip?: string | undefined;
+}) {
   return infiniteQueryOptions({
     queryKey: ['audit', 'access-logs', filter] as const,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const res = await apiClient.GET('/api/v1/web/logs/access', {
         params: {
-          query: {
+          query: omitUndefined({
             actor: filter.actor,
             ip: filter.ip || undefined,
             limit: 30,
             cursor: pageParam,
-          },
+          }),
         },
       });
       return unwrapApi(res);
