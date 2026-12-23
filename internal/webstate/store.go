@@ -29,6 +29,9 @@ import (
 //go:embed 001.sql
 var initialSQL string
 
+//go:embed 002.sql
+var migration002SQL string
+
 const (
 	// LocalTokenFingerprint 标识仅限本机回环一次性启动码签发的会话指纹。
 	LocalTokenFingerprint = "local"
@@ -71,9 +74,10 @@ type SettingsPatch struct {
 
 // WebSession 描述一条已登录 Web 设备会话。
 type WebSession struct {
-	ID         string `json:"id" doc:"对外展示的设备会话短 ID（ws_ 前缀），用于踢下线操作"`
+	ID         string `json:"id" doc:"对外展示的设备会话短 ID（ws_ 前缀），用于改备注或踢下线操作"`
 	TokenFP    string `json:"-"`
-	DeviceName string `json:"device_name" doc:"从 User-Agent 解析的浏览器与系统名称"`
+	DeviceName string `json:"device_name" doc:"设备显示名或自定义备注（登录留空时由 User-Agent 自动推导，可随时修改）"`
+	UserAgent  string `json:"user_agent" doc:"登录时记录的原始 User-Agent（只读，用于核对真实客户端身份，不被自定义备注覆盖）"`
 	CreatedIP  string `json:"created_ip" doc:"首次登录时的客户端真实 IP"`
 	LastIP     string `json:"last_ip" doc:"最近一次活跃请求的客户端真实 IP"`
 	CreatedAt  string `json:"created_at" format:"date-time" doc:"会话创建时间（RFC3339）"`
@@ -89,6 +93,7 @@ type WebSession struct {
 type CreateSessionInput struct {
 	TokenFP    string
 	DeviceName string
+	UserAgent  string
 	IP         string
 	TTL        time.Duration
 }
@@ -221,7 +226,17 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	switch version {
+	case 2:
+		if err := tx.Commit(); err != nil {
+			db.Close()
+			return nil, err
+		}
 	case 1:
+		if _, err := tx.ExecContext(ctx, migration002SQL); err != nil {
+			tx.Rollback()
+			db.Close()
+			return nil, err
+		}
 		if err := tx.Commit(); err != nil {
 			db.Close()
 			return nil, err
@@ -239,6 +254,11 @@ func Open(ctx context.Context, path string) (*Store, error) {
 			return nil, errors.New("拒绝初始化已有数据的未知 Web 状态库")
 		}
 		if _, err := tx.ExecContext(ctx, initialSQL); err != nil {
+			tx.Rollback()
+			db.Close()
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, migration002SQL); err != nil {
 			tx.Rollback()
 			db.Close()
 			return nil, err
@@ -410,9 +430,11 @@ func (s *Store) CreateSession(ctx context.Context, in CreateSessionInput, now ti
 	if in.TTL <= 0 {
 		in.TTL = 14 * 24 * time.Hour
 	}
+	in.DeviceName = truncateRunes(strings.TrimSpace(in.DeviceName), 64)
 	if in.DeviceName == "" {
 		in.DeviceName = "Unknown Device"
 	}
+	in.UserAgent = truncateRunes(strings.TrimSpace(in.UserAgent), 256)
 	rawToken, tokenHash, id, err := newSessionSecret()
 	if err != nil {
 		return "", WebSession{}, err
@@ -428,8 +450,8 @@ func (s *Store) CreateSession(ctx context.Context, in CreateSessionInput, now ti
 	defer tx.Rollback()
 	_, _ = tx.ExecContext(ctx, "DELETE FROM web_sessions WHERE expires_at <= ?", nowUnix)
 	_, err = tx.ExecContext(ctx,
-		"INSERT INTO web_sessions(id, token_hash, token_fp, device_name, created_ip, last_ip, created_at, last_seen_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?)",
-		id, tokenHash, in.TokenFP, in.DeviceName, in.IP, in.IP, nowUnix, nowUnix, expUnix,
+		"INSERT INTO web_sessions(id, token_hash, token_fp, device_name, user_agent, created_ip, last_ip, created_at, last_seen_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+		id, tokenHash, in.TokenFP, in.DeviceName, in.UserAgent, in.IP, in.IP, nowUnix, nowUnix, expUnix,
 	)
 	if err != nil {
 		return "", WebSession{}, err
@@ -441,6 +463,7 @@ func (s *Store) CreateSession(ctx context.Context, in CreateSessionInput, now ti
 		ID:           id,
 		TokenFP:      in.TokenFP,
 		DeviceName:   in.DeviceName,
+		UserAgent:    in.UserAgent,
 		CreatedIP:    in.IP,
 		LastIP:       in.IP,
 		CreatedAt:    formatUnix(nowUnix),
@@ -461,9 +484,9 @@ func (s *Store) LookupSession(ctx context.Context, rawToken string, validFPs []s
 	var sess WebSession
 	var createdUnix, lastSeenUnix, expiresUnix int64
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, token_fp, device_name, created_ip, last_ip, created_at, last_seen_at, expires_at FROM web_sessions WHERE token_hash = ?",
+		"SELECT id, token_fp, device_name, user_agent, created_ip, last_ip, created_at, last_seen_at, expires_at FROM web_sessions WHERE token_hash = ?",
 		hash,
-	).Scan(&sess.ID, &sess.TokenFP, &sess.DeviceName, &sess.CreatedIP, &sess.LastIP, &createdUnix, &lastSeenUnix, &expiresUnix)
+	).Scan(&sess.ID, &sess.TokenFP, &sess.DeviceName, &sess.UserAgent, &sess.CreatedIP, &sess.LastIP, &createdUnix, &lastSeenUnix, &expiresUnix)
 	if errors.Is(err, sql.ErrNoRows) {
 		return WebSession{}, false, nil
 	}
@@ -492,13 +515,47 @@ func (s *Store) TouchSession(ctx context.Context, sess WebSession, ip string, no
 	return err
 }
 
+// RenameSession 修改指定未过期设备会话的自定义备注名，保留原始 User-Agent 不变。
+func (s *Store) RenameSession(ctx context.Context, id, deviceName string, validFPs []string, now time.Time) (WebSession, bool, error) {
+	name := strings.TrimSpace(deviceName)
+	if name == "" || utf8.RuneCountInString(name) > 64 {
+		return WebSession{}, false, domain.Invalid("device_name", "设备备注长度需在 1 到 64 个字符之间")
+	}
+	nowUnix := now.UTC().Unix()
+	var sess WebSession
+	var createdUnix, lastSeenUnix, expiresUnix int64
+	err := s.db.QueryRowContext(ctx,
+		"SELECT id, token_fp, device_name, user_agent, created_ip, last_ip, created_at, last_seen_at, expires_at FROM web_sessions WHERE id = ? AND expires_at > ?",
+		id, nowUnix,
+	).Scan(&sess.ID, &sess.TokenFP, &sess.DeviceName, &sess.UserAgent, &sess.CreatedIP, &sess.LastIP, &createdUnix, &lastSeenUnix, &expiresUnix)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WebSession{}, false, nil
+	}
+	if err != nil {
+		return WebSession{}, false, err
+	}
+	if len(validFPs) > 0 && !slices.Contains(validFPs, sess.TokenFP) {
+		return WebSession{}, false, nil
+	}
+	if _, err := s.db.ExecContext(ctx, "UPDATE web_sessions SET device_name = ? WHERE id = ?", name, id); err != nil {
+		return WebSession{}, false, err
+	}
+	sess.DeviceName = name
+	sess.CreatedAt = formatUnix(createdUnix)
+	sess.LastSeenAt = formatUnix(lastSeenUnix)
+	sess.ExpiresAt = formatUnix(expiresUnix)
+	sess.LastSeenUnix = lastSeenUnix
+	sess.ExpiresUnix = expiresUnix
+	return sess, true, nil
+}
+
 // ListSessions 列出所有未过期且符合当前有效指纹集合的登录设备。
 func (s *Store) ListSessions(ctx context.Context, currentID string, validFPs []string, now time.Time) ([]WebSession, error) {
 	nowUnix := now.UTC().Unix()
 	_, _ = s.db.ExecContext(ctx, "DELETE FROM web_sessions WHERE expires_at <= ?", nowUnix)
 
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT id, token_fp, device_name, created_ip, last_ip, created_at, last_seen_at, expires_at FROM web_sessions WHERE expires_at > ? ORDER BY last_seen_at DESC, created_at DESC",
+		"SELECT id, token_fp, device_name, user_agent, created_ip, last_ip, created_at, last_seen_at, expires_at FROM web_sessions WHERE expires_at > ? ORDER BY last_seen_at DESC, created_at DESC",
 		nowUnix,
 	)
 	if err != nil {
@@ -509,7 +566,7 @@ func (s *Store) ListSessions(ctx context.Context, currentID string, validFPs []s
 	for rows.Next() {
 		var sess WebSession
 		var createdUnix, lastSeenUnix, expiresUnix int64
-		if err := rows.Scan(&sess.ID, &sess.TokenFP, &sess.DeviceName, &sess.CreatedIP, &sess.LastIP, &createdUnix, &lastSeenUnix, &expiresUnix); err != nil {
+		if err := rows.Scan(&sess.ID, &sess.TokenFP, &sess.DeviceName, &sess.UserAgent, &sess.CreatedIP, &sess.LastIP, &createdUnix, &lastSeenUnix, &expiresUnix); err != nil {
 			return nil, err
 		}
 		if len(validFPs) > 0 && !slices.Contains(validFPs, sess.TokenFP) {

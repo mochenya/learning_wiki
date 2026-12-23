@@ -50,12 +50,17 @@ func TestStoreSessionsSettingsAndLogs(t *testing.T) {
 	fp2 := TokenFingerprint("master-secret-2")
 	raw1, s1, err := store.CreateSession(ctx, CreateSessionInput{
 		TokenFP:    fp1,
-		DeviceName: "Chrome · Linux",
+		DeviceName: "宿舍主力机",
+		UserAgent:  "Mozilla/5.0 Chrome/130.0",
 		IP:         "203.0.113.10",
 		TTL:        24 * time.Hour,
 	}, now)
 	if err != nil {
 		t.Fatalf("CreateSession 1: %v", err)
+	}
+	renamed, ok, err := store.RenameSession(ctx, s1.ID, "我的 Arch 笔记本", []string{fp1}, now.Add(30*time.Second))
+	if err != nil || !ok || renamed.DeviceName != "我的 Arch 笔记本" || renamed.UserAgent != "Mozilla/5.0 Chrome/130.0" {
+		t.Fatalf("RenameSession = (%+v, %v, %v)", renamed, ok, err)
 	}
 	raw2, s2, err := store.CreateSession(ctx, CreateSessionInput{
 		TokenFP:    fp1,

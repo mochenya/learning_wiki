@@ -5,7 +5,9 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"strings"
+	"unicode"
 )
 
 // ClientIP 按受信任反代白名单提取客户端真实 IP，拒绝客户端直连伪造转发头。
@@ -100,4 +102,30 @@ func ParseDeviceName(ua string) string {
 		return browser
 	}
 	return browser + " · " + osName
+}
+
+// CleanDeviceName 规范化用户提交的自定义设备备注，移除控制字符并压缩首尾空白。
+func CleanDeviceName(raw string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(raw) {
+		if unicode.IsControl(r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// LocalDeviceName 为本机回环一次性登录生成带本机主机名的默认设备名称。
+func LocalDeviceName(ua string) string {
+	base := ParseDeviceName(ua)
+	host, err := os.Hostname()
+	if err != nil {
+		return base
+	}
+	host = CleanDeviceName(host)
+	if host == "" {
+		return base
+	}
+	return base + " · " + host
 }

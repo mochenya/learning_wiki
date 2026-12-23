@@ -37,7 +37,8 @@ type MetaOutput struct {
 
 // LoginBody 描述登录请求体。
 type LoginBody struct {
-	Token string `json:"token" minLength:"1" doc:"与服务端 LEARNINGWIKI_TOKEN 一致的静态访问密钥"`
+	Token      string `json:"token" minLength:"1" doc:"与服务端 LEARNINGWIKI_TOKEN 一致的静态访问密钥"`
+	DeviceName string `json:"device_name,omitempty" maxLength:"64" doc:"可选自定义设备备注名（如“主力笔记本”）；留空时由 User-Agent 自动识别"`
 }
 
 // LoginInput 定义 POST /api/v1/auth/login 输入。
@@ -75,6 +76,22 @@ type AuthSessionListOutput struct {
 // AuthSessionIDInput 定义按会话 ID 踢设备的路径参数。
 type AuthSessionIDInput struct {
 	ID string `path:"id" minLength:"1" doc:"对外展示的 Web 会话 ID（ws_ 前缀）"`
+}
+
+// RenameAuthSessionBody 定义修改设备会话备注名的请求体。
+type RenameAuthSessionBody struct {
+	DeviceName string `json:"device_name" minLength:"1" maxLength:"64" doc:"新的设备备注名（1~64 字符，不覆盖原始 User-Agent）"`
+}
+
+// RenameAuthSessionInput 定义 PATCH /api/v1/auth/sessions/{id} 输入。
+type RenameAuthSessionInput struct {
+	ID   string `path:"id" minLength:"1" doc:"对外展示的 Web 会话 ID（ws_ 前缀）"`
+	Body RenameAuthSessionBody
+}
+
+// RenameAuthSessionOutput 包装改名后的设备会话信息。
+type RenameAuthSessionOutput struct {
+	Body webstate.WebSession
 }
 
 // RevokeSessionOutput 包装单设备注销响应，踢掉当前设备时同时清理 Cookie。
@@ -207,10 +224,21 @@ func (h *Handler) registerAuthAndAdminRoutes(publicGroup, adminGroup, localGroup
 		Method:      http.MethodGet,
 		Path:        "/auth/sessions",
 		Summary:     "列出全部活跃登录设备与 IP",
-		Description: "仅管理员可访问；返回与当前主密钥指纹匹配的全部未过期设备，并标明 current=true。",
+		Description: "仅管理员可访问；返回与当前主密钥指纹匹配的全部未过期设备，包含可修改备注名、原始 User-Agent 及 current=true 标记。",
 		Tags:        []string{"Auth"},
 		Errors:      []int{http.StatusUnauthorized},
 	}, h.opListAuthSessions)
+
+	huma.Register(adminGroup, huma.Operation{
+		OperationID:  "rename-auth-session",
+		Method:       http.MethodPatch,
+		Path:         "/auth/sessions/{id}",
+		Summary:      "修改指定登录设备的自定义备注名",
+		Description:  "可修改当前设备（含本机一次性登录会话）或其他已登录设备的 device_name，不覆盖原始只读 User-Agent。",
+		Tags:         []string{"Auth"},
+		MaxBodyBytes: 16 << 10,
+		Errors:       []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, h.opRenameAuthSession)
 
 	huma.Register(adminGroup, huma.Operation{
 		OperationID:   "revoke-auth-session",
@@ -335,7 +363,8 @@ func (h *Handler) handleLocalBootstrap(c *gin.Context) {
 	ttl := time.Duration(ai.Settings.SessionTTLDays) * 24 * time.Hour
 	rawToken, sess, err := h.state.CreateSession(c.Request.Context(), webstate.CreateSessionInput{
 		TokenFP:    webstate.LocalTokenFingerprint,
-		DeviceName: ParseDeviceName(ai.UserAgent),
+		DeviceName: LocalDeviceName(ai.UserAgent),
+		UserAgent:  ai.UserAgent,
 		IP:         ai.IP,
 		TTL:        ttl,
 	}, now)
@@ -410,10 +439,15 @@ func (h *Handler) opLogin(ctx context.Context, input *LoginInput) (*LoginOutput,
 		})
 	}
 
+	deviceName := CleanDeviceName(input.Body.DeviceName)
+	if deviceName == "" {
+		deviceName = ParseDeviceName(ai.UserAgent)
+	}
 	ttl := time.Duration(ai.Settings.SessionTTLDays) * 24 * time.Hour
 	rawToken, sess, err := h.state.CreateSession(ctx, webstate.CreateSessionInput{
 		TokenFP:    webstate.TokenFingerprint(h.opts.StaticToken),
-		DeviceName: ParseDeviceName(ai.UserAgent),
+		DeviceName: deviceName,
+		UserAgent:  ai.UserAgent,
 		IP:         ai.IP,
 		TTL:        ttl,
 	}, now)
@@ -458,6 +492,24 @@ func (h *Handler) opListAuthSessions(ctx context.Context, _ *struct{}) (*AuthSes
 		return nil, h.toHumaError(ctx, err)
 	}
 	return &AuthSessionListOutput{Body: AuthSessionListBody{Items: items}}, nil
+}
+
+func (h *Handler) opRenameAuthSession(ctx context.Context, input *RenameAuthSessionInput) (*RenameAuthSessionOutput, error) {
+	ai := authFromContext(ctx)
+	id := strings.TrimSpace(input.ID)
+	name := CleanDeviceName(input.Body.DeviceName)
+	if name == "" {
+		return nil, h.toHumaError(ctx, domain.Invalid("device_name", "设备备注名不能为空"))
+	}
+	updated, ok, err := h.state.RenameSession(ctx, id, name, h.validFingerprints(), h.now())
+	if err != nil {
+		return nil, h.toHumaError(ctx, err)
+	}
+	if !ok {
+		return nil, h.toHumaError(ctx, &domain.Problem{Code: "NOT_FOUND", Field: "id", Message: "找不到指定登录会话"})
+	}
+	updated.Current = updated.ID == ai.Session.ID
+	return &RenameAuthSessionOutput{Body: updated}, nil
 }
 
 func (h *Handler) opRevokeAuthSession(ctx context.Context, input *AuthSessionIDInput) (*RevokeSessionOutput, error) {

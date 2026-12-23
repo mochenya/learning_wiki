@@ -184,16 +184,28 @@ func TestPublicModeAuthAnonymousAndSecurity(t *testing.T) {
 		t.Fatalf("bad token login status = %d, want 401", rr.Code)
 	}
 
-	// 4. 正确密钥登录：签发 HttpOnly + Secure Cookie。
-	loginRes := doReq("POST", "/api/v1/auth/login", map[string]string{"token": "lw_master_secret_1"}, nil, map[string]string{
+	// 4. 正确密钥登录（带可选 device_name）：签发 HttpOnly + Secure Cookie，同时保留原始 User-Agent。
+	loginRes := doReq("POST", "/api/v1/auth/login", map[string]string{"token": "lw_master_secret_1", "device_name": "主力 MacBook"}, nil, map[string]string{
 		"Origin": "https://wiki.example.com",
 	})
 	if loginRes.Code != http.StatusOK {
 		t.Fatalf("login status = %d, body = %s", loginRes.Code, loginRes.Body.String())
 	}
+	var loginInfo struct {
+		SessionID string `json:"session_id"`
+	}
+	_ = json.Unmarshal(loginRes.Body.Bytes(), &loginInfo)
 	cookies := loginRes.Result().Cookies()
 	if len(cookies) != 1 || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteLaxMode {
 		t.Fatalf("unexpected cookie: %+v", cookies)
+	}
+
+	// 支持随时修改当前设备的备注名，且不覆盖原始 User-Agent。
+	renameRes := doReq("PATCH", "/api/v1/auth/sessions/"+loginInfo.SessionID, map[string]string{"device_name": "宿舍工作站"}, cookies, map[string]string{
+		"Origin": "https://wiki.example.com",
+	})
+	if renameRes.Code != http.StatusOK || !strings.Contains(renameRes.Body.String(), "宿舍工作站") || !strings.Contains(renameRes.Body.String(), "Chrome/130.0") {
+		t.Fatalf("rename session = %d %s", renameRes.Code, renameRes.Body.String())
 	}
 
 	// 5. 登录后读取会话列表、概念树并开启匿名只读。

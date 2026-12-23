@@ -43,9 +43,10 @@ Web 端使用**有状态 Session + `HttpOnly` Cookie（`lw_session`）**：
 |---|---|---|---|
 | `GET /api/v1/meta` | 公开 | 无 | `200` `{authenticated, read_only, allow_anonymous, can_login, can_manage_config, site_title, site_subtitle}`（登录后附带 `mode`、`version`） |
 | `GET /auth/local` | 仅本机回环 | `?code=<60秒一次性码>` | `302 /` + `Set-Cookie: lw_session`（用完即毁，复用返回 `403`） |
-| `POST /api/v1/auth/login` | 公开（5次/分/IP 限流） | `{"token":"lw_..."}` | `200` `{"session_id":"ws_...","expires_at":"RFC3339"}` + `Set-Cookie` |
+| `POST /api/v1/auth/login` | 公开（5次/分/IP 限流） | `{"token":"lw_...","device_name?":"主力笔记本"}` | `200` `{"session_id":"ws_...","expires_at":"RFC3339"}` + `Set-Cookie`（`device_name` 留空由 UA 自动推导，原始 `user_agent` 独立只读留存） |
 | `POST /api/v1/auth/logout` | 已登录 | 无 | `204`（服务端删行 + 下发 `Max-Age=-1` 清 Cookie） |
-| `GET /api/v1/auth/sessions` | 管理员 | 无 | `200` `{"items":[{id, device_name, created_ip, last_ip, created_at, last_seen_at, expires_at, current}]}` |
+| `GET /api/v1/auth/sessions` | 管理员 | 无 | `200` `{"items":[{id, device_name, user_agent, created_ip, last_ip, created_at, last_seen_at, expires_at, current}]}` |
+| `PATCH /api/v1/auth/sessions/{id}` | 管理员 | `{"device_name":"宿舍电脑"}` | `200` 返回更新后的设备会话（可修改当前本机或其他设备备注，不覆盖原始 `user_agent`） |
 | `DELETE /api/v1/auth/sessions/{id}` | 管理员 | 路径参数 `id` | `204`（立即失效；若为当前设备同时清 Cookie） |
 | `DELETE /api/v1/auth/sessions` | 管理员 | `?others=true`（必填） | `200` `{"revoked": N}` |
 

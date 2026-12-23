@@ -564,6 +564,11 @@
       "LoginBody": {
         "additionalProperties": false,
         "properties": {
+          "device_name": {
+            "description": "可选自定义设备备注名（如“主力笔记本”）；留空时由 User-Agent 自动识别",
+            "maxLength": 64,
+            "type": "string"
+          },
           "token": {
             "description": "与服务端 LEARNINGWIKI_TOKEN 一致的静态访问密钥",
             "minLength": 1,
@@ -824,6 +829,21 @@
           "id",
           "title",
           "count"
+        ],
+        "type": "object"
+      },
+      "RenameAuthSessionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device_name": {
+            "description": "新的设备备注名（1~64 字符，不覆盖原始 User-Agent）",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_name"
         ],
         "type": "object"
       },
@@ -1199,7 +1219,7 @@
             "type": "boolean"
           },
           "device_name": {
-            "description": "从 User-Agent 解析的浏览器与系统名称",
+            "description": "设备显示名或自定义备注（登录留空时由 User-Agent 自动推导，可随时修改）",
             "type": "string"
           },
           "expires_at": {
@@ -1208,7 +1228,7 @@
             "type": "string"
           },
           "id": {
-            "description": "对外展示的设备会话短 ID（ws_ 前缀），用于踢下线操作",
+            "description": "对外展示的设备会话短 ID（ws_ 前缀），用于改备注或踢下线操作",
             "type": "string"
           },
           "last_ip": {
@@ -1219,11 +1239,16 @@
             "description": "最近活跃时间（5 分钟节流更新，IP 变更立即更新）",
             "format": "date-time",
             "type": "string"
+          },
+          "user_agent": {
+            "description": "登录时记录的原始 User-Agent（只读，用于核对真实客户端身份，不被自定义备注覆盖）",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "device_name",
+          "user_agent",
           "created_ip",
           "last_ip",
           "created_at",
@@ -1487,7 +1512,7 @@
         ]
       },
       "get": {
-        "description": "仅管理员可访问；返回与当前主密钥指纹匹配的全部未过期设备，并标明 current=true。",
+        "description": "仅管理员可访问；返回与当前主密钥指纹匹配的全部未过期设备，包含可修改备注名、原始 User-Agent 及 current=true 标记。",
         "operationId": "list-auth-sessions",
         "responses": {
           "200": {
@@ -1607,6 +1632,109 @@
           }
         },
         "summary": "踢掉指定登录设备，使其 Cookie 立即失效",
+        "tags": [
+          "Auth"
+        ]
+      },
+      "patch": {
+        "description": "可修改当前设备（含本机一次性登录会话）或其他已登录设备的 device_name，不覆盖原始只读 User-Agent。",
+        "operationId": "rename-auth-session",
+        "parameters": [
+          {
+            "description": "对外展示的 Web 会话 ID（ws_ 前缀）",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "对外展示的 Web 会话 ID（ws_ 前缀）",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameAuthSessionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "修改指定登录设备的自定义备注名",
         "tags": [
           "Auth"
         ]
