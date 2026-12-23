@@ -2404,7 +2404,7 @@
           },
           {
             "description": "疑惑状态（可重复传参，如 unresolved、partial、resolved、unknown）",
-            "explode": false,
+            "explode": true,
             "in": "query",
             "name": "status",
             "schema": {
