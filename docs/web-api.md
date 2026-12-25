@@ -61,7 +61,7 @@ Web 端使用**有状态 Session + `HttpOnly` Cookie（`lw_session`）**：
 | `GET /api/v1/sessions/{id}` | 只读 | 路径参数 `id` | `get_session`（匿名且启用脱敏时隐藏 `source.url` 与 `source.session_id`） |
 | `POST /api/v1/sessions` | 管理员 | Session JSON 对象；可选 `?dry_run=true`（仅本地有效） | `upsert_session` |
 | `GET /api/v1/concepts` | 只读 | `query`, `parent_id`, `level`, `limit`, `cursor` | `find_concepts`（`Page<ConceptSummary>`） |
-| `GET /api/v1/concepts/tree` | 只读 | 无 | 服务端翻页聚合全部概念，返回 `{"items":[{id,title,level,parent_ids}]}` |
+| `GET /api/v1/concept-tree` | 只读 | 无 | 服务端翻页聚合全部概念，返回 `{"items":[{id,title,level,parent_ids}]}` |
 | `GET /api/v1/concepts/{id}` | 只读 | 路径参数 `id` | `get_concept` |
 | `POST /api/v1/concepts` | 管理员 | Concept 批次 JSON 对象 | `upsert_concept` |
 | `GET /api/v1/doubts` | 只读 | `concept_id`, 可重复 `status`, `limit`, `cursor` | `list_doubts`（`Page<DoubtSummary>`） |

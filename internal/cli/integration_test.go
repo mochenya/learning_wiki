@@ -91,6 +91,12 @@ func TestEntrypoints(t *testing.T) {
 	if err != nil || len(tools.Tools) != 8 {
 		t.Fatalf("tools: %v %v", tools, err)
 	}
+	for _, tool := range tools.Tools {
+		wantReadOnly := !strings.HasPrefix(tool.Name, "upsert_")
+		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != wantReadOnly || tool.Annotations.IdempotentHint != (tool.Name != "upsert_session") {
+			t.Errorf("%s 工具注解与调用语义不一致", tool.Name)
+		}
+	}
 	got, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_context", Arguments: map[string]string{"query": "Pod"}})
 	if err != nil || !reflect.DeepEqual(got.StructuredContent, want) {
 		t.Fatalf("stdio: %v %v", got, err)

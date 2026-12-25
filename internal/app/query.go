@@ -22,7 +22,14 @@ var reads = []struct{ name, desc, fields string }{
 	{"list_doubts", "List doubts with supporting expressions. Defaults to partial and unresolved. Request unknown separately.", "concept_id status limit cursor"},
 }
 
-func querySchema(fields string) json.RawMessage {
+func maxLimit(name string) int {
+	if name == "get_context" {
+		return 10
+	}
+	return 100
+}
+
+func querySchema(name, fields string) json.RawMessage {
 	props := map[string]any{}
 	required := []string{}
 	for _, key := range strings.Fields(fields) {
@@ -39,7 +46,7 @@ func querySchema(fields string) json.RawMessage {
 		case "status":
 			spec = json.RawMessage(`{"type":"array","minItems":1,"items":{"type":"string","enum":["partial","unresolved","resolved","unknown"]}}`)
 		case "limit":
-			spec = json.RawMessage(`{"type":"integer","minimum":1,"maximum":100}`)
+			spec = map[string]any{"type": "integer", "minimum": 1, "maximum": maxLimit(name)}
 		}
 		props[k] = spec
 	}
@@ -105,9 +112,6 @@ func read(ctx context.Context, tx *sqlite.Tx, name string, q query) (any, error)
 	}
 	if name == "get_concept" {
 		return conceptDetail(ctx, tx, graph, q.ID)
-	}
-	if name == "get_context" && q.Limit > 10 {
-		return nil, domain.Invalid("limit", "上下文最多 10 条")
 	}
 	ids := []string{}
 	if len(terms) > 0 {

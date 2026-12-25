@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### 修复
+
+- 本机 Web 保存纯 OAuth 配置时保留省略的静态凭据来源，避免重启时意外要求 Token。
+- MCP 工具 `get_context` 的 `limit` 上限与实际行为统一为 10。远程预览返回结构化 `INVALID_INPUT` 错误。
+- 开发版 Web 的概念树接口改为 `GET /api/v1/concept-tree`。原路径 `/api/v1/concepts/tree` 现在读取 ID 为 `tree` 的概念详情，使用开发版的调用方需同步更新。
+
 ### 新增
 
 - 新增基于 Gin + Huma v2 的 Web API v1（`/api/v1/*`）、自动生成的 OpenAPI 3.1（`/openapi.json`、`docs/openapi.json`）与 Scalar 调试页（`/docs`）、标准库 `log/slog` 结构化日志、独立运行态库 `web.db`（有状态会话与设备管理、热更新站点设置、匿名只读开关与来源脱敏、受信任反代真实 IP 审计与访问日志），新增本机 `learningwiki web` 命令并支持在 `learningwiki mcp http` 中按 `[web] enabled = true` 共端口挂载。

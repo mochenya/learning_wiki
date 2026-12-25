@@ -226,7 +226,16 @@ func TestPublicModeAuthAnonymousAndSecurity(t *testing.T) {
 	}
 	sessionID := listPage.Items[0].ID
 
-	treeRes := doReq("GET", "/api/v1/concepts/tree", nil, cookies, nil)
+	// tree 是合法 slug，概念详情和聚合目录必须能同时访问。
+	if _, err := svc.Call(t.Context(), "upsert_concept", []byte(`{"concepts":[{"id":"tree","title":"树","level":"domain"}]}`), false); err != nil {
+		t.Fatal(err)
+	}
+	detail := doReq("GET", "/api/v1/concepts/tree", nil, cookies, nil)
+	var concept app.ConceptDetail
+	if err := json.Unmarshal(detail.Body.Bytes(), &concept); err != nil || detail.Code != 200 || concept.ID != "tree" {
+		t.Fatalf("读取 tree 概念 = %d %s", detail.Code, detail.Body)
+	}
+	treeRes := doReq("GET", "/api/v1/concept-tree", nil, cookies, nil)
 	if treeRes.Code != http.StatusOK || !strings.Contains(treeRes.Body.String(), "kubernetes-pod") {
 		t.Fatalf("concept tree = %d %s", treeRes.Code, treeRes.Body.String())
 	}

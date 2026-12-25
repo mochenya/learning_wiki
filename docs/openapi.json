@@ -1832,6 +1832,58 @@
         ]
       }
     },
+    "/api/v1/concept-tree": {
+      "get": {
+        "description": "服务端自动翻页聚合全部概念，前端按 parent_ids 展开多父级树并避免复制子树。",
+        "operationId": "get-concept-tree",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptTreeBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "获取全量去重概念数组以构建多父级概念树",
+        "tags": [
+          "Wiki"
+        ]
+      }
+    },
     "/api/v1/concepts": {
       "get": {
         "description": "无 query 时浏览目录；有 query 时按 ID、标题与别名相关性排序。",
@@ -2143,58 +2195,6 @@
           }
         },
         "summary": "批量创建或修订概念节点",
-        "tags": [
-          "Wiki"
-        ]
-      }
-    },
-    "/api/v1/concepts/tree": {
-      "get": {
-        "description": "服务端自动翻页聚合全部概念，前端按 parent_ids 展开多父级树并避免复制子树。",
-        "operationId": "get-concept-tree",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConceptTreeBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemError"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemError"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          }
-        },
-        "summary": "获取全量去重概念数组以构建多父级概念树",
         "tags": [
           "Wiki"
         ]

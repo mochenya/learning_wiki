@@ -90,7 +90,7 @@ type ConceptTreeBody struct {
 	Items []app.ConceptSummary `json:"items" doc:"去重概念节点列表，前端按 parent_ids 构建多父级树"`
 }
 
-// ConceptTreeOutput 包装 GET /api/v1/concepts/tree 响应。
+// ConceptTreeOutput 包装 GET /api/v1/concept-tree 响应。
 type ConceptTreeOutput struct {
 	Body ConceptTreeBody
 }
@@ -186,7 +186,7 @@ func (h *Handler) registerWikiRoutes(readGroup, writeGroup huma.API) {
 	huma.Register(readGroup, huma.Operation{
 		OperationID: "get-concept-tree",
 		Method:      http.MethodGet,
-		Path:        "/concepts/tree",
+		Path:        "/concept-tree",
 		Summary:     "获取全量去重概念数组以构建多父级概念树",
 		Description: "服务端自动翻页聚合全部概念，前端按 parent_ids 展开多父级树并避免复制子树。",
 		Tags:        []string{"Wiki"},
@@ -363,10 +363,6 @@ func (h *Handler) opUpsertSession(ctx context.Context, input *UpsertSessionInput
 	}
 	out, err := h.opts.Caller.Call(ctx, "upsert_session", raw, input.DryRun)
 	if err != nil {
-		var p *domain.Problem
-		if input.DryRun && !errors.As(err, &p) && strings.Contains(err.Error(), "dry-run") {
-			return nil, h.toHumaError(ctx, domain.Invalid("dry_run", err.Error()))
-		}
 		return nil, h.toHumaError(ctx, err)
 	}
 	typed, err := decodeAs[app.SessionResult](out)

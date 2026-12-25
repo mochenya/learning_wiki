@@ -19,7 +19,7 @@ export function conceptTreeQueryOptions() {
   return queryOptions({
     queryKey: conceptQueryKeys.tree(),
     queryFn: async () => {
-      const res = await apiClient.GET('/api/v1/concepts/tree');
+      const res = await apiClient.GET('/api/v1/concept-tree');
       return unwrapApi(res);
     },
     staleTime: 60_000,

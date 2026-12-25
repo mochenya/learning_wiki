@@ -53,7 +53,7 @@ func (c *Client) Check(ctx context.Context) error {
 // Call 只返回结构化结果。远程不支持事务预览，拒绝回退为真实写入。
 func (c *Client) Call(ctx context.Context, name string, args json.RawMessage, dry bool) (any, error) {
 	if dry {
-		return nil, errors.New("远程不支持 --dry-run")
+		return nil, domain.Invalid("dry_run", "远程不支持 --dry-run")
 	}
 	result, err := c.session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {

@@ -42,7 +42,7 @@ func New(db *sqlite.Store) (*Service, error) {
 		}
 	}
 	for _, q := range reads {
-		if err := s.add(Tool{Name: q.name, Description: q.desc, Schema: querySchema(q.fields)}); err != nil {
+		if err := s.add(Tool{Name: q.name, Description: q.desc, Schema: querySchema(q.name, q.fields)}); err != nil {
 			return nil, err
 		}
 	}
@@ -89,6 +89,10 @@ func (s *Service) Call(ctx context.Context, name string, raw json.RawMessage, dr
 		return nil, domain.Invalid("input", "请输入单个 JSON 对象")
 	}
 	if err := t.validator.Validate(obj); err != nil {
+		// 直接检查参数值定位越界字段，不依赖 Schema 库的报错文案。
+		if limit, ok := obj["limit"].(float64); ok && !t.Write && (limit < 1 || limit > float64(maxLimit(name))) {
+			return nil, domain.Invalid("limit", fmt.Sprintf("请提供 1 至 %d 之间的整数", maxLimit(name)))
+		}
 		return nil, domain.Invalid("input", err.Error())
 	}
 	var out any

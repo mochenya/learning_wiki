@@ -182,7 +182,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 			return errors.New("该命令仅支持 local 模式")
 		}
 		if cmd.Flags().Changed("dry-run") {
-			return errors.New("远程不支持 --dry-run")
+			return domain.Invalid("dry_run", "远程不支持 --dry-run")
 		}
 		client, err := transport.Connect(ctx, cfg)
 		if err != nil {
