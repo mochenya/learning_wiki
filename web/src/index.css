@@ -9,9 +9,6 @@
   --color-stage: #ebe6d9;
   --color-surface: #fcfbf7;
   --color-sidebar: #ede8dc;
-  --color-stage-deep: #16382b;
-  --color-stage-deep-ink: #f7f4ec;
-  --color-stage-grid: #6e8b78;
 
   --color-pine: #234736;
   --color-pine-hover: #2d5a45;
@@ -24,7 +21,6 @@
   --color-brass: #a58852;
   --color-brass-tint: #f3ecdc;
   --color-brass-ink: #72592c;
-  --color-brass-glow: #c4a969;
 
   --color-rust: #a6533c;
   --color-rust-tint: #f6e7e2;
@@ -92,21 +88,6 @@
     22px 22px,
     88px 88px,
     88px 88px;
-}
-
-/* 3D 图谱使用的深松针科学舞台 */
-.bg-archival-stage {
-  background-color: var(--color-stage-deep);
-  background-image:
-    radial-gradient(circle at 50% 42%, rgba(196, 169, 105, 0.16), transparent 34rem),
-    radial-gradient(circle at 12% 12%, rgba(94, 124, 100, 0.18), transparent 28rem),
-    linear-gradient(rgba(110, 139, 120, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(110, 139, 120, 0.08) 1px, transparent 1px);
-  background-size:
-    auto,
-    auto,
-    56px 56px,
-    56px 56px;
 }
 
 .atlas-ambient {
