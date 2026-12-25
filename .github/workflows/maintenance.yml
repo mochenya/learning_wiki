@@ -1,0 +1,41 @@
+name: Backend maintenance
+
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  minimum-go:
+    name: Test with the Go version declared in go.mod
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make test
+        env:
+          GOTOOLCHAIN: local
+
+  audit:
+    name: Check dependencies and expression history
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - run: make fuzz FUZZTIME=30s
+      - run: make vuln
+        if: ${{ !cancelled() }}

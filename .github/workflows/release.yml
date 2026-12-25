@@ -38,11 +38,10 @@ jobs:
       - name: Install and check frontend
         run: |
           pnpm --dir web install --frozen-lockfile
-          make web-api
-          git diff --exit-code -- web/src/api/schema.d.ts
+          make web-api-check
           make web-check
 
-      - name: Vet and test Go
+      - name: Check Go formatting, modules, lint, vet and race tests
         run: make check
 
       - name: Publish GitHub Release
