@@ -32,7 +32,7 @@ type ProblemError struct {
 }
 
 // Error 实现 error 接口。
-func (e *ProblemError) Error() string { return e.Problem.Message }
+func (e *ProblemError) Error() string { return e.Message }
 
 // GetStatus 实现 huma.StatusError 接口。
 func (e *ProblemError) GetStatus() int { return e.status }

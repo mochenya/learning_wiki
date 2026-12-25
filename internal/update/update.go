@@ -105,7 +105,7 @@ func (u updater) run(ctx context.Context, target string, check bool) (Result, er
 	if err != nil {
 		return r, err
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 	archive, err := u.download(ctx, "/download/v"+a.version+"/"+a.name, 64<<20)
 	if err != nil {
 		return r, err
@@ -157,7 +157,7 @@ func (u updater) download(ctx context.Context, path string, limit int64) ([]byte
 	if err != nil {
 		return nil, fmt.Errorf("下载 %s 失败: %w", path, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("下载 %s 失败: %s", path, resp.Status)
 	}

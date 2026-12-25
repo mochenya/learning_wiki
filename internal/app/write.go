@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -94,7 +95,10 @@ func saveSession(ctx context.Context, tx *sqlite.Tx, in sessionInput, dry bool, 
 	}
 	r.ID = old.ID
 	if dry {
-		r.Fields = changedFields(old, next)
+		r.Fields, err = changedFields(old, next)
+		if err != nil {
+			return r, err
+		}
 	}
 	if reflect.DeepEqual(old, next) {
 		r.Action = "unchanged"
@@ -115,20 +119,35 @@ func saveSession(ctx context.Context, tx *sqlite.Tx, in sessionInput, dry bool, 
 	return r, tx.SaveSession(ctx, next)
 }
 
-func changedFields(before, after domain.Session) []string {
-	fields := func(s domain.Session) map[string]any {
-		raw, _ := json.Marshal(s)
-		var obj map[string]any
-		json.Unmarshal(raw, &obj)
-		return obj
+func changedFields(before, after domain.Session) ([]string, error) {
+	// 按输出字段比较，使用 JSON 标签中的名称，并覆盖 omitempty 导致的字段消失。
+	fields := func(s domain.Session) (map[string]json.RawMessage, error) {
+		raw, err := json.Marshal(s)
+		if err != nil {
+			return nil, err
+		}
+		var obj map[string]json.RawMessage
+		err = json.Unmarshal(raw, &obj)
+		return obj, err
 	}
-	old := fields(before)
+	old, err := fields(before)
+	if err != nil {
+		return nil, err
+	}
+	next, err := fields(after)
+	if err != nil {
+		return nil, err
+	}
 	var changes []string
-	for k, v := range fields(after) {
-		if !reflect.DeepEqual(old[k], v) {
+	for k, v := range next {
+		if !bytes.Equal(old[k], v) {
 			changes = append(changes, k)
 		}
+		delete(old, k)
+	}
+	for k := range old {
+		changes = append(changes, k)
 	}
 	slices.Sort(changes)
-	return changes
+	return changes, nil
 }

@@ -225,8 +225,8 @@ func validateJWKSURL(raw string) error {
 	}
 	host := u.Hostname()
 	isLoopback := host == "localhost" || net.ParseIP(host).IsLoopback()
-	if !(u.Scheme == "https" || u.Scheme == "http" && isLoopback) {
-		return errors.New("必须使用 HTTPS（仅回环允许 HTTP）")
+	if u.Scheme == "https" || u.Scheme == "http" && isLoopback {
+		return nil
 	}
-	return nil
+	return errors.New("必须使用 HTTPS（仅回环允许 HTTP）")
 }

@@ -25,7 +25,7 @@ func (u updater) replace(ctx context.Context, data []byte, version string) error
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }()
 	err = extract(f, data)
 	closeErr := f.Close()
 	if err != nil {

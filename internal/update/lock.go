@@ -23,7 +23,7 @@ func lockInstall(path string) (*os.File, error) {
 		return nil, err
 	}
 	if err := lockFile(f); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, errors.New("无法锁定安装记录，可能已有更新在进行")
 	}
 	return f, nil

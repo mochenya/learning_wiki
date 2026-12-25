@@ -1,0 +1,22 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - errcheck
+    - errorlint
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    errcheck:
+      # SELECT 在遍历后检查 rows.Err，写事务显式检查 Commit 或预览回滚。
+      exclude-functions:
+        - (*database/sql.Rows).Close
+        - (*database/sql.Tx).Rollback
+  exclusions:
+    rules:
+      # 测试清理资源时允许忽略 Close 的返回值。
+      - path: '_test\.go$'
+        linters: [errcheck]
+        text: 'Error return value of `.*\.Close` is not checked'

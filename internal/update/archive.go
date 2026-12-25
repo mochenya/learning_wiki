@@ -18,7 +18,7 @@ func extractTar(dst io.Writer, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 	h, err := tr.Next()
 	if err != nil || h.Typeflag != tar.TypeReg || h.Name != "learningwiki" || h.Size <= 0 || h.Size > maxBinary {
@@ -27,7 +27,7 @@ func extractTar(dst io.Writer, data []byte) error {
 	if _, err = io.Copy(dst, tr); err != nil {
 		return err
 	}
-	if _, err = tr.Next(); err != io.EOF {
+	if _, err = tr.Next(); !errors.Is(err, io.EOF) {
 		return errArchive
 	}
 	return nil
@@ -46,7 +46,7 @@ func extractZip(dst io.Writer, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	// 写入调用方创建的临时文件，绝不使用包内路径创建文件。
 	n, err := io.Copy(dst, io.LimitReader(r, maxBinary+1))
 	if err != nil {

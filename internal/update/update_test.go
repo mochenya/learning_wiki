@@ -84,12 +84,16 @@ func TestUpdate(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/latest/download/checksums.txt", "/download/v0.10.0/checksums.txt":
-					fmt.Fprintf(w, "%x  %s\n", sum, name)
+					if _, err := fmt.Fprintf(w, "%x  %s\n", sum, name); err != nil {
+						t.Error(err)
+					}
 				case "/download/v0.10.0/" + name:
 					if tc.check || tc.unmanaged {
 						t.Error("不应下载二进制")
 					}
-					w.Write(data)
+					if _, err := w.Write(data); err != nil {
+						t.Error(err)
+					}
 				default:
 					t.Errorf("意外请求 %s", r.URL)
 					http.NotFound(w, r)
@@ -157,9 +161,9 @@ cp "$FIXTURES/${3##*/}" "$2"
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 	if f, err := lockInstall(path); err == nil {
-		f.Close()
+		_ = f.Close()
 		t.Fatal("重复获得更新锁")
 	}
 }
