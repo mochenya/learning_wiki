@@ -152,7 +152,7 @@ func runWebCommand(
 	ctx context.Context,
 	cfg config.Config,
 	cfgFile string,
-	backend caller,
+	backend app.Caller,
 	localDB *sqlite.Store,
 	remoteClient *transport.Client,
 	listenAddr string,

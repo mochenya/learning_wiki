@@ -24,12 +24,6 @@ import (
 	"learningwiki/internal/update"
 )
 
-// caller 让同一业务命令在本地执行或交给远程 MCP。
-type caller interface {
-	// Call 返回业务结果，dry 为真时不得持久化任何变更。
-	Call(ctx context.Context, name string, args json.RawMessage, dry bool) (any, error)
-}
-
 type options struct {
 	file string
 	json bool
@@ -173,7 +167,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		cfg.Auth.Env = cfg.TokenEnv()
 		return show(cfg)
 	}
-	var backend caller
+	var backend app.Caller
 	var localDB *sqlite.Store
 	var remoteClient *transport.Client
 	if cfg.Mode == "remote" {
@@ -240,7 +234,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		return runWebCommand(ctx, cfg, o.file, backend, localDB, remoteClient, listen, noOpen, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	}
 	if action == "tree" {
-		all, err := tree(ctx, backend)
+		all, err := app.ConceptTree(ctx, backend)
 		if err != nil {
 			return err
 		}

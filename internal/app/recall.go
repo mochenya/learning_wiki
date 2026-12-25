@@ -88,7 +88,7 @@ func summaries(list []domain.Session, terms []string) []SessionSummary {
 	return result
 }
 
-func getContext(ctx context.Context, tx *sqlite.Tx, q query, terms []string, g domain.Graph) (ContextResult, error) {
+func getContext(ctx context.Context, tx *sqlite.Tx, q QueryInput, terms []string, g domain.Graph) (ContextResult, error) {
 	matches := matchConcepts(g, q, terms)
 	// 来源定位只用于筛选同一对话的主线，不缩小主题召回的范围。
 	sessions, err := tx.Sessions(ctx, terms, conceptIDs(matches), domain.Source{})
@@ -99,7 +99,7 @@ func getContext(ctx context.Context, tx *sqlite.Tx, q query, terms []string, g d
 	return recall(ctx, tx, q, terms, g, matches, sessions)
 }
 
-func recall(ctx context.Context, tx *sqlite.Tx, q query, terms []string, g domain.Graph, matches []ConceptSummary, list []domain.Session) (ContextResult, error) {
+func recall(ctx context.Context, tx *sqlite.Tx, q QueryInput, terms []string, g domain.Graph, matches []ConceptSummary, list []domain.Session) (ContextResult, error) {
 	if q.Limit == 0 {
 		q.Limit = 3
 	}
@@ -142,7 +142,7 @@ func recall(ctx context.Context, tx *sqlite.Tx, q query, terms []string, g domai
 		}
 	}
 	if len(g) <= 16 {
-		matches = matchConcepts(g, query{}, nil)
+		matches = matchConcepts(g, QueryInput{}, nil)
 	}
 	for _, c := range matches {
 		include(c.ID)

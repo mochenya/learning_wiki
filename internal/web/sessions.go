@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 
 	"learningwiki/internal/app"
@@ -64,71 +63,37 @@ type UpsertSessionOutput struct {
 }
 
 func (h *Handler) opGetContext(ctx context.Context, input *GetContextInput) (*GetContextOutput, error) {
-	params := map[string]any{"query": strings.TrimSpace(input.Query)}
-	if input.Limit > 0 {
-		params["limit"] = input.Limit
-	}
-	if src, err := buildSourceParam(input.Provider, input.SourceURL, input.SourceSessionID); err != nil {
-		return nil, h.toHumaError(ctx, err)
-	} else if src != nil {
-		params["source"] = src
-	}
-	raw, _ := json.Marshal(params)
-	out, err := h.opts.Caller.Call(ctx, "get_context", raw, false)
+	source, err := buildSourceParam(input.Provider, input.SourceURL, input.SourceSessionID)
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	typed, err := decodeAs[app.ContextResult](out)
+	result, err := app.Query[app.ContextResult](ctx, h.opts.Caller, "get_context", app.QueryInput{
+		Query: strings.TrimSpace(input.Query), Source: source, Limit: input.Limit,
+	})
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	return &GetContextOutput{Body: typed}, nil
+	return &GetContextOutput{Body: result}, nil
 }
 
 func (h *Handler) opListSessions(ctx context.Context, input *ListSessionsInput) (*ListSessionsOutput, error) {
-	params := map[string]any{}
-	if v := strings.TrimSpace(input.Query); v != "" {
-		params["query"] = v
-	}
-	if v := strings.TrimSpace(input.ConceptID); v != "" {
-		params["concept_id"] = v
-	}
-	if v := strings.TrimSpace(input.From); v != "" {
-		params["from"] = v
-	}
-	if v := strings.TrimSpace(input.To); v != "" {
-		params["to"] = v
-	}
-	if v := strings.TrimSpace(input.Cursor); v != "" {
-		params["cursor"] = v
-	}
-	if input.Limit > 0 {
-		params["limit"] = input.Limit
-	}
-	if src, err := buildSourceParam(input.Provider, input.SourceURL, input.SourceSessionID); err != nil {
-		return nil, h.toHumaError(ctx, err)
-	} else if src != nil {
-		params["source"] = src
-	}
-	raw, _ := json.Marshal(params)
-	out, err := h.opts.Caller.Call(ctx, "list_sessions", raw, false)
+	source, err := buildSourceParam(input.Provider, input.SourceURL, input.SourceSessionID)
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	typed, err := decodeAs[app.Page[app.SessionSummary]](out)
+	page, err := app.Query[app.Page[app.SessionSummary]](ctx, h.opts.Caller, "list_sessions", app.QueryInput{
+		Query: strings.TrimSpace(input.Query), Concept: strings.TrimSpace(input.ConceptID),
+		From: strings.TrimSpace(input.From), To: strings.TrimSpace(input.To),
+		Source: source, Limit: input.Limit, Cursor: strings.TrimSpace(input.Cursor),
+	})
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	return &ListSessionsOutput{Body: typed}, nil
+	return &ListSessionsOutput{Body: page}, nil
 }
 
 func (h *Handler) opGetSession(ctx context.Context, input *SessionIDInput) (*GetSessionOutput, error) {
-	raw, _ := json.Marshal(map[string]string{"id": strings.TrimSpace(input.ID)})
-	out, err := h.opts.Caller.Call(ctx, "get_session", raw, false)
-	if err != nil {
-		return nil, h.toHumaError(ctx, err)
-	}
-	sess, err := decodeAs[domain.Session](out)
+	sess, err := app.Query[domain.Session](ctx, h.opts.Caller, "get_session", app.QueryInput{ID: strings.TrimSpace(input.ID)})
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
@@ -145,11 +110,7 @@ func (h *Handler) opUpsertSession(ctx context.Context, input *UpsertSessionInput
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	out, err := h.opts.Caller.Call(ctx, "upsert_session", raw, input.DryRun)
-	if err != nil {
-		return nil, h.toHumaError(ctx, err)
-	}
-	typed, err := decodeAs[app.SessionResult](out)
+	typed, err := app.CallAs[app.SessionResult](ctx, h.opts.Caller, "upsert_session", raw, input.DryRun)
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}

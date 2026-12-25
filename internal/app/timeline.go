@@ -55,7 +55,7 @@ func parseCursor(raw string, doubts bool) (timelineCursor, int, error) {
 }
 
 // 时间以 RFC3339 的真实时刻比较，包括时区与纳秒精度，不依赖存储字符串的字典序。
-func timelineKeys(ctx context.Context, tx *sqlite.Tx, q query, g domain.Graph, filter sqlite.SessionFilter, cursor timelineCursor) ([]sqlite.SessionKey, error) {
+func timelineKeys(ctx context.Context, tx *sqlite.Tx, q QueryInput, g domain.Graph, filter sqlite.SessionFilter, cursor timelineCursor) ([]sqlite.SessionKey, error) {
 	var from, to time.Time
 	var err error
 	if q.From != "" {
@@ -98,7 +98,7 @@ func timelineKeys(ctx context.Context, tx *sqlite.Tx, q query, g domain.Graph, f
 	return keys, nil
 }
 
-func listSessions(ctx context.Context, tx *sqlite.Tx, q query, terms []string, g domain.Graph) (Page[SessionSummary], error) {
+func listSessions(ctx context.Context, tx *sqlite.Tx, q QueryInput, terms []string, g domain.Graph) (Page[SessionSummary], error) {
 	page := Page[SessionSummary]{}
 	cursor, offset, err := parseCursor(q.Cursor, false)
 	if err != nil {
@@ -129,7 +129,7 @@ func listSessions(ctx context.Context, tx *sqlite.Tx, q query, terms []string, g
 	return page, nil
 }
 
-func listDoubts(ctx context.Context, tx *sqlite.Tx, q query, g domain.Graph) (Page[DoubtSummary], error) {
+func listDoubts(ctx context.Context, tx *sqlite.Tx, q QueryInput, g domain.Graph) (Page[DoubtSummary], error) {
 	page := Page[DoubtSummary]{Items: []DoubtSummary{}}
 	cursor, skip, err := parseCursor(q.Cursor, true)
 	if err != nil {

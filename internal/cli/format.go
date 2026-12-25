@@ -1,49 +1,14 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
 
+	"learningwiki/internal/app"
 	"learningwiki/internal/domain"
 )
-
-type conceptRow struct {
-	ID      string   `json:"id"`
-	Title   string   `json:"title"`
-	Level   string   `json:"level"`
-	Parents []string `json:"parent_ids"`
-}
-
-func tree(ctx context.Context, c caller) ([]conceptRow, error) {
-	rows := []conceptRow{}
-	args := map[string]any{"limit": 100}
-	for {
-		raw, _ := json.Marshal(args)
-		out, err := c.Call(ctx, "find_concepts", raw, false)
-		if err != nil {
-			return nil, err
-		}
-		var page struct {
-			Items []conceptRow
-			Next  string `json:"next_cursor"`
-		}
-		b, err := json.Marshal(out)
-		if err != nil {
-			return nil, err
-		}
-		if err = json.Unmarshal(b, &page); err != nil {
-			return nil, err
-		}
-		rows = append(rows, page.Items...)
-		if page.Next == "" {
-			return rows, nil
-		}
-		args["cursor"] = page.Next
-	}
-}
 
 // 多行输出只保留第一次写入错误，交由 display 返回给调用方。
 type printer struct {
@@ -63,8 +28,8 @@ func (p *printer) println(args ...any) {
 	}
 }
 
-func (p *printer) tree(rows []conceptRow) {
-	children := map[string][]conceptRow{}
+func (p *printer) tree(rows []app.ConceptSummary) {
+	children := map[string][]app.ConceptSummary{}
 	for _, r := range rows {
 		if len(r.Parents) == 0 {
 			children[""] = append(children[""], r)
@@ -117,7 +82,7 @@ type view struct {
 	Next      string `json:"next_cursor"`
 	Body      string
 	Summary   string
-	Children  []conceptRow
+	Children  []app.ConceptSummary
 	Related   []struct {
 		Title string
 		Count int
@@ -139,7 +104,7 @@ func display(w io.Writer, action string, v any, structured bool) error {
 	}
 	p := printer{w: w}
 	if action == "tree" {
-		p.tree(v.([]conceptRow))
+		p.tree(v.([]app.ConceptSummary))
 		return p.err
 	}
 	if action == "show" {

@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 
 	"learningwiki/internal/app"
@@ -54,63 +53,26 @@ type UpsertConceptOutput struct {
 }
 
 func (h *Handler) opListConcepts(ctx context.Context, input *ListConceptsInput) (*ListConceptsOutput, error) {
-	params := map[string]any{}
-	if v := strings.TrimSpace(input.Query); v != "" {
-		params["query"] = v
-	}
-	if v := strings.TrimSpace(input.ParentID); v != "" {
-		params["parent_id"] = v
-	}
-	if v := strings.TrimSpace(input.Level); v != "" {
-		params["level"] = v
-	}
-	if v := strings.TrimSpace(input.Cursor); v != "" {
-		params["cursor"] = v
-	}
-	if input.Limit > 0 {
-		params["limit"] = input.Limit
-	}
-	raw, _ := json.Marshal(params)
-	out, err := h.opts.Caller.Call(ctx, "find_concepts", raw, false)
+	page, err := app.Query[app.Page[app.ConceptSummary]](ctx, h.opts.Caller, "find_concepts", app.QueryInput{
+		Query: strings.TrimSpace(input.Query), Parent: strings.TrimSpace(input.ParentID),
+		Level: strings.TrimSpace(input.Level), Limit: input.Limit, Cursor: strings.TrimSpace(input.Cursor),
+	})
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	typed, err := decodeAs[app.Page[app.ConceptSummary]](out)
-	if err != nil {
-		return nil, h.toHumaError(ctx, err)
-	}
-	return &ListConceptsOutput{Body: typed}, nil
+	return &ListConceptsOutput{Body: page}, nil
 }
 
 func (h *Handler) opConceptTree(ctx context.Context, _ *struct{}) (*ConceptTreeOutput, error) {
-	rows := []app.ConceptSummary{}
-	args := map[string]any{"limit": 100}
-	for {
-		raw, _ := json.Marshal(args)
-		out, err := h.opts.Caller.Call(ctx, "find_concepts", raw, false)
-		if err != nil {
-			return nil, h.toHumaError(ctx, err)
-		}
-		page, err := decodeAs[app.Page[app.ConceptSummary]](out)
-		if err != nil {
-			return nil, h.toHumaError(ctx, err)
-		}
-		rows = append(rows, page.Items...)
-		if page.NextCursor == "" {
-			break
-		}
-		args["cursor"] = page.NextCursor
+	rows, err := app.ConceptTree(ctx, h.opts.Caller)
+	if err != nil {
+		return nil, h.toHumaError(ctx, err)
 	}
 	return &ConceptTreeOutput{Body: ConceptTreeBody{Items: rows}}, nil
 }
 
 func (h *Handler) opGetConcept(ctx context.Context, input *ConceptIDInput) (*GetConceptOutput, error) {
-	raw, _ := json.Marshal(map[string]string{"id": strings.TrimSpace(input.ID)})
-	out, err := h.opts.Caller.Call(ctx, "get_concept", raw, false)
-	if err != nil {
-		return nil, h.toHumaError(ctx, err)
-	}
-	typed, err := decodeAs[app.ConceptDetail](out)
+	typed, err := app.Query[app.ConceptDetail](ctx, h.opts.Caller, "get_concept", app.QueryInput{ID: strings.TrimSpace(input.ID)})
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
@@ -122,11 +84,7 @@ func (h *Handler) opUpsertConcept(ctx context.Context, input *UpsertConceptInput
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	out, err := h.opts.Caller.Call(ctx, "upsert_concept", raw, false)
-	if err != nil {
-		return nil, h.toHumaError(ctx, err)
-	}
-	typed, err := decodeAs[app.ConceptBatchResult](out)
+	typed, err := app.CallAs[app.ConceptBatchResult](ctx, h.opts.Caller, "upsert_concept", raw, false)
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}

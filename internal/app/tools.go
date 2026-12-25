@@ -1,4 +1,4 @@
-// Package app 为 CLI 和 MCP 提供一致的输入校验和业务用例。
+// Package app 为 CLI、MCP 和 Web 提供一致的输入校验和业务用例。
 package app
 
 import (
@@ -120,7 +120,7 @@ func (s *Service) Call(ctx context.Context, name string, raw json.RawMessage, dr
 			}
 			out, err = saveSession(ctx, tx, in, dry, now)
 		default:
-			var q query
+			var q QueryInput
 			if err = json.Unmarshal(raw, &q); err != nil {
 				return domain.Invalid("input", err.Error())
 			}

@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 
 	"learningwiki/internal/app"
@@ -22,31 +21,16 @@ type ListDoubtsOutput struct {
 }
 
 func (h *Handler) opListDoubts(ctx context.Context, input *ListDoubtsInput) (*ListDoubtsOutput, error) {
-	params := map[string]any{}
-	if v := strings.TrimSpace(input.ConceptID); v != "" {
-		params["concept_id"] = v
-	}
-	if v := strings.TrimSpace(input.Cursor); v != "" {
-		params["cursor"] = v
-	}
-	if input.Limit > 0 {
-		params["limit"] = input.Limit
-	}
 	var statuses []string
 	for _, s := range input.Status {
 		if trimmed := strings.TrimSpace(s); trimmed != "" {
 			statuses = append(statuses, trimmed)
 		}
 	}
-	if len(statuses) > 0 {
-		params["status"] = statuses
-	}
-	raw, _ := json.Marshal(params)
-	out, err := h.opts.Caller.Call(ctx, "list_doubts", raw, false)
-	if err != nil {
-		return nil, h.toHumaError(ctx, err)
-	}
-	typed, err := decodeAs[app.Page[app.DoubtSummary]](out)
+	typed, err := app.Query[app.Page[app.DoubtSummary]](ctx, h.opts.Caller, "list_doubts", app.QueryInput{
+		Concept: strings.TrimSpace(input.ConceptID), Status: statuses,
+		Limit: input.Limit, Cursor: strings.TrimSpace(input.Cursor),
+	})
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}

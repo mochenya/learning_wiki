@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -21,6 +20,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 
+	"learningwiki/internal/app"
 	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
 	"learningwiki/internal/domain"
@@ -34,11 +34,6 @@ type requestContextKey struct{}
 func requestFromContext(ctx context.Context) *http.Request {
 	r, _ := ctx.Value(requestContextKey{}).(*http.Request)
 	return r
-}
-
-// Caller 抽象共享业务用例调用方，本地走 app.Service，远程走 transport.Client。
-type Caller interface {
-	Call(ctx context.Context, name string, args json.RawMessage, dry bool) (any, error)
 }
 
 // DoctorResult 描述本地模式下的健康检查结果。
@@ -59,7 +54,7 @@ type LocalAdmin interface {
 
 // Options 定义 Web HTTP 入口的运行模式、鉴权、日志与安全边界。
 type Options struct {
-	Caller            Caller
+	Caller            app.Caller
 	State             *webstate.Store
 	Mode              string
 	StaticToken       string

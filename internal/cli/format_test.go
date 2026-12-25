@@ -5,6 +5,7 @@ import (
 	"io"
 	"testing"
 
+	"learningwiki/internal/app"
 	"learningwiki/internal/domain"
 )
 
@@ -21,7 +22,7 @@ func TestDisplayStopsAfterOutputFailure(t *testing.T) {
 		data   any
 	}{
 		{"get_session", domain.Session{Title: "并发", Recap: "互斥锁"}},
-		{"tree", []conceptRow{{ID: "a"}, {ID: "b"}}},
+		{"tree", []app.ConceptSummary{{ID: "a"}, {ID: "b"}}},
 		{"list_sessions", struct{}{}},
 	} {
 		t.Run(tc.action, func(t *testing.T) {

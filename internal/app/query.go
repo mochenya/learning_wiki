@@ -54,13 +54,19 @@ func querySchema(name, fields string) json.RawMessage {
 	return raw
 }
 
-type query struct {
-	ID, Query, Level, From, To, Cursor string
-	Concept                            string `json:"concept_id"`
-	Parent                             string `json:"parent_id"`
-	Source                             domain.Source
-	Status                             []string
-	Limit                              int
+// QueryInput 是各只读工具的参数全集，各工具可接受的字段由 reads 限定。
+type QueryInput struct {
+	ID      string        `json:"id,omitempty"`
+	Query   string        `json:"query,omitempty"`
+	Level   string        `json:"level,omitempty"`
+	From    string        `json:"from,omitempty"`
+	To      string        `json:"to,omitempty"`
+	Cursor  string        `json:"cursor,omitempty"`
+	Concept string        `json:"concept_id,omitempty"`
+	Parent  string        `json:"parent_id,omitempty"`
+	Source  domain.Source `json:"source,omitzero"`
+	Status  []string      `json:"status,omitempty"`
+	Limit   int           `json:"limit,omitempty"`
 }
 
 // Page 表示游标分页响应。
@@ -69,7 +75,7 @@ type Page[T any] struct {
 	NextCursor string `json:"next_cursor,omitempty" doc:"下一页不透明游标，末页时省略"`
 }
 
-func paginate[T any](all []T, q query) (Page[T], error) {
+func paginate[T any](all []T, q QueryInput) (Page[T], error) {
 	p := Page[T]{Items: []T{}}
 	offset := 0
 	if q.Cursor != "" {
@@ -91,7 +97,7 @@ func paginate[T any](all []T, q query) (Page[T], error) {
 	return p, nil
 }
 
-func read(ctx context.Context, tx *sqlite.Tx, name string, q query) (any, error) {
+func read(ctx context.Context, tx *sqlite.Tx, name string, q QueryInput) (any, error) {
 	if name == "get_session" {
 		return tx.Session(ctx, q.ID)
 	}

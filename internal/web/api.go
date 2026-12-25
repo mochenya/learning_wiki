@@ -111,37 +111,12 @@ func (h *Handler) registerWikiRoutes(readGroup, writeGroup huma.API) {
 	}, h.opListDoubts)
 }
 
-func buildSourceParam(provider, srcURL, srcID string) (map[string]string, error) {
-	provider = strings.TrimSpace(provider)
-	srcURL = strings.TrimSpace(srcURL)
-	srcID = strings.TrimSpace(srcID)
-	if provider == "" && srcURL == "" && srcID == "" {
-		return nil, nil
-	}
-	if provider == "" {
-		return nil, domain.Invalid("provider", "按来源过滤时必须提供 provider")
-	}
-	src := map[string]string{"provider": provider}
-	if srcURL != "" {
-		src["url"] = srcURL
-	}
-	if srcID != "" {
-		src["session_id"] = srcID
+func buildSourceParam(provider, srcURL, srcID string) (domain.Source, error) {
+	src := domain.Source{Provider: strings.TrimSpace(provider), URL: strings.TrimSpace(srcURL), SessionID: strings.TrimSpace(srcID)}
+	if src.Provider == "" && (src.URL != "" || src.SessionID != "") {
+		return src, domain.Invalid("provider", "按来源过滤时必须提供 provider")
 	}
 	return src, nil
-}
-
-func decodeAs[T any](v any) (T, error) {
-	if typed, ok := v.(T); ok {
-		return typed, nil
-	}
-	var out T
-	b, err := json.Marshal(v)
-	if err != nil {
-		return out, err
-	}
-	err = json.Unmarshal(b, &out)
-	return out, err
 }
 
 func validateRawJSONObject(body []byte) ([]byte, error) {

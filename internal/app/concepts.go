@@ -19,7 +19,7 @@ type ConceptSummary struct {
 }
 
 func brief(c domain.Concept) ConceptSummary { return ConceptSummary{c.ID, c.Title, c.Level, c.Parents} }
-func matchConcepts(g domain.Graph, q query, terms []string) []ConceptSummary {
+func matchConcepts(g domain.Graph, q QueryInput, terms []string) []ConceptSummary {
 	result := []ConceptSummary{}
 	scores := map[string]int{}
 	for _, c := range g {
@@ -75,7 +75,7 @@ func conceptDetail(ctx context.Context, tx *sqlite.Tx, g domain.Graph, id string
 	})
 	return ConceptDetail{
 		Concept:      c,
-		Children:     matchConcepts(g, query{Parent: id}, nil),
+		Children:     matchConcepts(g, QueryInput{Parent: id}, nil),
 		SessionCount: total,
 		Related:      links,
 	}, nil
