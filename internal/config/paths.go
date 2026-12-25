@@ -79,13 +79,16 @@ func webStatePath(platform string) (string, error) {
 
 // WebStatePath 返回独立 Web 运行态数据库路径，默认与学习库同目录。
 func (c Config) WebStatePath() (string, error) {
+	storage, err := expand(c.Storage.Path)
+	if err != nil {
+		return "", err
+	}
 	var path string
-	var err error
 	switch {
 	case c.Web.StatePath != "":
 		path, err = expand(c.Web.StatePath)
 	case c.Mode == "local" && c.Storage.Path != "":
-		path = filepath.Join(filepath.Dir(c.Storage.Path), "web.db")
+		path = filepath.Join(filepath.Dir(storage), "web.db")
 	default:
 		return webStatePath(runtime.GOOS)
 	}
@@ -97,7 +100,7 @@ func (c Config) WebStatePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	wiki, err := filepath.Abs(c.Storage.Path)
+	wiki, err := filepath.Abs(storage)
 	if err != nil {
 		return "", err
 	}

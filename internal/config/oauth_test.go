@@ -133,6 +133,7 @@ func TestOAuthConfigRoundTrip(t *testing.T) {
 		explicit   bool
 	}{
 		{"未配置凭据来源", "", false},
+		{"旧配置显式空值", "token_env = '   '", true},
 		{"显式指定默认变量", "token_env = 'LEARNINGWIKI_TOKEN'", true},
 		{"显式指定其他变量", "token_env = 'CUSTOM_LW_TOKEN'", true},
 	} {

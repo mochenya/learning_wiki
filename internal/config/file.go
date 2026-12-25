@@ -28,20 +28,14 @@ func Load(custom string) (Config, error) {
 	if unknown := meta.Undecoded(); len(unknown) > 0 {
 		return c, fmt.Errorf("未知配置项 %s", unknown[0])
 	}
-	for _, p := range []*string{&c.Auth.File, &c.Storage.Path, &c.Server.Cert, &c.Server.Key, &c.Web.StatePath} {
-		*p, err = expand(*p)
-		if err != nil {
-			return c, err
-		}
-	}
-	if c.Auth.File != "" && c.Auth.Env != "" {
-		return c, errors.New("token_env 和 token_file 只能配置一个")
+	normalizeConfig(&c)
+	if err := expandPaths(&c); err != nil {
+		return c, err
 	}
 	// 保留未配置的来源。旧配置若显式写了空值，沿用原先要求默认变量的语义。
 	if c.Auth.File == "" && c.Auth.Env == "" && (meta.IsDefined("auth", "token_env") || meta.IsDefined("auth", "token_file")) {
 		c.Auth.Env = defaultTokenEnv
 	}
-	normalizeConfig(&c)
 	if c.Mode == "local" && !meta.IsDefined("storage", "path") {
 		c.Storage.Path, err = databasePath(runtime.GOOS)
 		if err != nil {
@@ -52,6 +46,17 @@ func Load(custom string) (Config, error) {
 		return c, err
 	}
 	return c, nil
+}
+
+func expandPaths(c *Config) error {
+	for _, path := range []*string{&c.Auth.File, &c.Storage.Path, &c.Server.Cert, &c.Server.Key, &c.Web.StatePath} {
+		v, err := expand(*path)
+		if err != nil {
+			return err
+		}
+		*path = v
+	}
+	return nil
 }
 
 func normalizeConfig(c *Config) {
@@ -94,11 +99,8 @@ func Save(custom string, c Config) error {
 		c.Server.Listen = "127.0.0.1:8765"
 	}
 	check := c
-	for _, p := range []*string{&check.Auth.File, &check.Storage.Path, &check.Server.Cert, &check.Server.Key, &check.Web.StatePath} {
-		*p, err = expand(*p)
-		if err != nil {
-			return err
-		}
+	if err := expandPaths(&check); err != nil {
+		return err
 	}
 	if check.Mode == "local" && check.Storage.Path == "" {
 		check.Storage.Path, err = databasePath(runtime.GOOS)
@@ -130,19 +132,19 @@ func Save(custom string, c Config) error {
 	cleanup := true
 	defer func() {
 		if cleanup {
-			os.Remove(tmpName)
+			_ = os.Remove(tmpName)
 		}
 	}()
 	if err := tmp.Chmod(0600); err != nil && runtime.GOOS != "windows" {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if _, err := tmp.Write(buf.Bytes()); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Sync(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {

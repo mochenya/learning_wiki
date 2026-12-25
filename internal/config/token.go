@@ -22,24 +22,29 @@ func (c Config) TokenEnv() string {
 
 // OptionalToken 在纯 OAuth 模式下允许省略默认静态 Token，显式来源仍必须有效。
 func (c Config) OptionalToken() (string, error) {
-	if c.Auth.OAuth.Enabled && c.Auth.Env == "" && c.Auth.File == "" && os.Getenv(defaultTokenEnv) == "" {
-		return "", nil
-	}
-	return c.Token()
+	optional := c.Auth.OAuth.Enabled && c.Auth.Env == "" && c.Auth.File == ""
+	return c.readToken(optional)
 }
 
 // Token 按需读取非空凭据，拒绝其他用户可访问的文件。
 func (c Config) Token() (string, error) {
+	return c.readToken(false)
+}
+
+func (c Config) readToken(optional bool) (string, error) {
 	value := os.Getenv(c.TokenEnv())
+	if optional && value == "" {
+		return "", nil
+	}
 	if c.Auth.File != "" {
 		if runtime.GOOS == "windows" {
-			return "", errors.New("Windows 暂不支持 token_file，请使用 token_env 指定凭据环境变量")
+			return "", errors.New("当前 Windows 暂不支持 token_file，请使用 token_env 指定凭据环境变量")
 		}
 		f, err := os.Open(c.Auth.File)
 		if err != nil {
 			return "", err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		info, err := f.Stat()
 		if err != nil {
 			return "", err

@@ -103,10 +103,10 @@ func checkEndpointURL(raw string, allowQuery bool) error {
 	if !allowQuery && u.RawQuery != "" {
 		return errors.New("query not allowed")
 	}
-	if !(u.Scheme == "https" || u.Scheme == "http" && loopback(u.Hostname())) {
-		return errors.New("https required")
+	if u.Scheme == "https" || u.Scheme == "http" && loopback(u.Hostname()) {
+		return nil
 	}
-	return nil
+	return errors.New("https required")
 }
 
 // CheckOAuth 校验启用的 OAuth 资源服务器配置，强制要求外部规范地址和单人白名单。
