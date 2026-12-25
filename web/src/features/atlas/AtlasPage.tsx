@@ -1,8 +1,17 @@
 import { omitUndefined } from '@/lib/omitUndefined';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Compass, Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
+import { Compass, Maximize2, Minus, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type WheelEvent,
+} from 'react';
 import { getErrorMessage } from '@/api/problem';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,6 +31,13 @@ import { formatConceptLevel } from '@/lib/format';
 import { buildAtlasGraph, computeFocusNodeIds, type AtlasNode } from './graph';
 
 const EMPTY_CONCEPTS: ConceptSummary[] = [];
+
+const Atlas3DView = lazy(async () => {
+  const module = await import('./Atlas3DView');
+  return { default: module.Atlas3DView };
+});
+
+type AtlasViewMode = '2d' | '3d';
 
 const ATLAS_COLORS = {
   pine: 'var(--color-pine)',
@@ -58,6 +74,7 @@ export function AtlasPage() {
   const [showDomains, setShowDomains] = useState(true);
   const [showTopics, setShowTopics] = useState(true);
   const [showSessions, setShowSessions] = useState(false);
+  const [viewMode, setViewMode] = useState<AtlasViewMode>('2d');
   const [pinnedPositions, setPinnedPositions] = useState<Record<string, { x: number; y: number }>>(
     {},
   );
@@ -368,6 +385,38 @@ export function AtlasPage() {
         </div>
       </div>
 
+      <div className="atlas-control-surface absolute right-4 top-4 z-10 flex items-center gap-1 rounded-[var(--radius-panel)] p-1">
+        <span className="px-2 text-[11px] text-ink-muted">呈现</span>
+        <button
+          type="button"
+          aria-pressed={viewMode === '2d'}
+          onClick={() => setViewMode('2d')}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-[0.65rem] px-2.5 py-1.5 text-xs font-medium transition-[color,background-color,box-shadow] duration-200 cursor-pointer',
+            viewMode === '2d'
+              ? 'bg-pine text-pine-foreground shadow-sm'
+              : 'text-ink-muted hover:bg-paper hover:text-pine',
+          )}
+        >
+          <span className="font-mono text-[10px] opacity-75">2D</span>
+          平面
+        </button>
+        <button
+          type="button"
+          aria-pressed={viewMode === '3d'}
+          onClick={() => setViewMode('3d')}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-[0.65rem] px-2.5 py-1.5 text-xs font-medium transition-[color,background-color,box-shadow] duration-200 cursor-pointer',
+            viewMode === '3d'
+              ? 'bg-pine text-pine-foreground shadow-sm'
+              : 'text-ink-muted hover:bg-paper hover:text-pine',
+          )}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          3D 展示
+        </button>
+      </div>
+
       {treeQuery.isLoading ? (
         <div className="flex h-full items-center justify-center text-sm text-ink-muted">
           正在加载知识图谱...
@@ -387,6 +436,21 @@ export function AtlasPage() {
             </p>
           </div>
         </div>
+      ) : viewMode === '3d' ? (
+        <Suspense
+          fallback={
+            <div className="bg-archival-stage flex h-full items-center justify-center text-sm text-stage-deep-ink/80">
+              正在展开 3D 星盘...
+            </div>
+          }
+        >
+          <Atlas3DView
+            graph={graph}
+            selectedGraphNodeId={selectedGraphNodeId}
+            onSelectConcept={selectConcept}
+            onSelectSession={selectSession}
+          />
+        </Suspense>
       ) : (
         <svg
           className="block h-full w-full cursor-grab select-none active:cursor-grabbing"
@@ -637,25 +701,29 @@ export function AtlasPage() {
           <span className="h-2 w-2 rounded-[3px] border border-pine bg-surface" />
           学习记录
         </button>
-        <span className="mx-0.5 h-4 w-px bg-line" />
-        <button
-          type="button"
-          onClick={() => zoomBy(1.18)}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-paper hover:text-pine cursor-pointer"
-          aria-label="放大"
-          title="放大"
-        >
-          <Plus className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => zoomBy(0.84)}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-paper hover:text-pine cursor-pointer"
-          aria-label="缩小"
-          title="缩小"
-        >
-          <Minus className="h-3.5 w-3.5" />
-        </button>
+        {viewMode === '2d' ? (
+          <>
+            <span className="mx-0.5 h-4 w-px bg-line" />
+            <button
+              type="button"
+              onClick={() => zoomBy(1.18)}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-paper hover:text-pine cursor-pointer"
+              aria-label="放大"
+              title="放大"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomBy(0.84)}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-paper hover:text-pine cursor-pointer"
+              aria-label="缩小"
+              title="缩小"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+          </>
+        ) : null}
         <button
           type="button"
           onClick={handleResetView}
