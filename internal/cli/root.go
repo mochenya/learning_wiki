@@ -87,9 +87,9 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			if !errors.As(err, &p) {
 				p = &domain.Problem{Code: "CLI_ERROR", Message: err.Error()}
 			}
-			json.NewEncoder(stderr).Encode(p)
+			_ = json.NewEncoder(stderr).Encode(p)
 		} else {
-			fmt.Fprintln(stderr, err)
+			_, _ = fmt.Fprintln(stderr, err)
 		}
 	}
 	return err
@@ -188,7 +188,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		if err != nil {
 			return err
 		}
-		defer client.Close()
+		defer func() { _ = client.Close() }()
 		remoteClient = client
 		if action == "doctor" {
 			if err = client.Check(ctx); err != nil {
@@ -202,7 +202,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		if err != nil {
 			return fmt.Errorf("无法打开本地学习库，请检查路径和版本，新库请先运行 learningwiki init: %w", err)
 		}
-		defer db.Close()
+		defer func() { _ = db.Close() }()
 		localDB = db
 		switch action {
 		case "init":

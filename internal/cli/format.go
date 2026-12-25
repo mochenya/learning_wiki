@@ -45,7 +45,25 @@ func tree(ctx context.Context, c caller) ([]conceptRow, error) {
 	}
 }
 
-func printTree(w io.Writer, rows []conceptRow) {
+// 多行输出只保留第一次写入错误，交由 display 返回给调用方。
+type printer struct {
+	w   io.Writer
+	err error
+}
+
+func (p *printer) printf(format string, args ...any) {
+	if p.err == nil {
+		_, p.err = fmt.Fprintf(p.w, format, args...)
+	}
+}
+
+func (p *printer) println(args ...any) {
+	if p.err == nil {
+		_, p.err = fmt.Fprintln(p.w, args...)
+	}
+}
+
+func (p *printer) tree(rows []conceptRow) {
 	children := map[string][]conceptRow{}
 	for _, r := range rows {
 		if len(r.Parents) == 0 {
@@ -63,7 +81,7 @@ func printTree(w io.Writer, rows []conceptRow) {
 			if len(c.Parents) > 1 {
 				label += " ↗"
 			}
-			fmt.Fprintf(w, "%s%s  [%s]\n", strings.Repeat("  ", level), label, c.ID)
+			p.printf("%s%s  [%s]\n", strings.Repeat("  ", level), label, c.ID)
 			if !expanded[c.ID] {
 				expanded[c.ID] = true
 				walk(c.ID, level+1)
@@ -119,9 +137,10 @@ func display(w io.Writer, action string, v any, structured bool) error {
 		_, err := fmt.Fprintln(w, text)
 		return err
 	}
+	p := printer{w: w}
 	if action == "tree" {
-		printTree(w, v.([]conceptRow))
-		return nil
+		p.tree(v.([]conceptRow))
+		return p.err
 	}
 	if action == "show" {
 		enc := json.NewEncoder(w)
@@ -139,89 +158,89 @@ func display(w io.Writer, action string, v any, structured bool) error {
 	switch action {
 	case "get_context":
 		for _, item := range data.Concepts {
-			fmt.Fprintf(w, "概念  %s [%s]\n", item.Title, item.ID)
+			p.printf("概念  %s [%s]\n", item.Title, item.ID)
 		}
 		if data.Truncated {
-			fmt.Fprintln(w, "仅展示部分概念，可用 concept find 继续查找")
+			p.println("仅展示部分概念，可用 concept find 继续查找")
 		}
 		for _, s := range data.Sources {
-			fmt.Fprintf(w, "同一来源  %s [%s]\n", s.Title, s.ID)
+			p.printf("同一来源  %s [%s]\n", s.Title, s.ID)
 		}
 		for _, s := range data.Sessions {
-			printSession(w, s)
+			p.session(s)
 		}
 		if len(data.Sessions) == 0 {
-			fmt.Fprintln(w, "没有相关记录")
+			p.println("没有相关记录")
 		}
 	case "get_session":
-		printSession(w, data)
+		p.session(data)
 	case "get_concept":
-		fmt.Fprintf(w, "%s [%s] · %d 条会话\n%s\n%s\n", data.Title, data.ID, data.Count, data.Summary, data.Body)
+		p.printf("%s [%s] · %d 条会话\n%s\n%s\n", data.Title, data.ID, data.Count, data.Summary, data.Body)
 		for _, c := range data.Children {
-			fmt.Fprintf(w, "子概念  %s [%s]\n", c.Title, c.ID)
+			p.printf("子概念  %s [%s]\n", c.Title, c.ID)
 		}
 		for _, c := range data.Related {
-			fmt.Fprintf(w, "共现  %s × %d\n", c.Title, c.Count)
+			p.printf("共现  %s × %d\n", c.Title, c.Count)
 		}
 	case "upsert_session":
 		if data.Dry {
-			fmt.Fprintln(w, "仅预览", strings.Join(data.Fields, ", "))
+			p.println("仅预览", strings.Join(data.Fields, ", "))
 		}
-		fmt.Fprintln(w, data.Action, data.ID)
+		p.println(data.Action, data.ID)
 		if len(data.Added) > 0 {
-			fmt.Fprintln(w, "新概念", strings.Join(data.Added, ", "))
+			p.println("新概念", strings.Join(data.Added, ", "))
 		}
 	case "upsert_concept":
 		for _, r := range data.Results {
-			fmt.Fprintln(w, r.Action, r.ID)
+			p.println(r.Action, r.ID)
 		}
 	default:
 		if len(data.Items) == 0 {
-			fmt.Fprintln(w, "没有匹配记录")
+			p.println("没有匹配记录")
 		}
 		for _, item := range data.Items {
 			switch action {
 			case "list_sessions":
-				fmt.Fprintf(w, "%s  %s  %s  待解决 %d\n", item.Started, item.ID, item.Title, item.Open)
+				p.printf("%s  %s  %s  待解决 %d\n", item.Started, item.ID, item.Title, item.Open)
 			case "list_doubts":
-				fmt.Fprintf(w, "[%s] %s  %s/%s  %s\n", item.Doubt.Status, item.SessionTitle, item.SessionID, item.Doubt.ID, item.Doubt.Point)
+				p.printf("[%s] %s  %s/%s  %s\n", item.Doubt.Status, item.SessionTitle, item.SessionID, item.Doubt.ID, item.Doubt.Point)
 				if item.Expression != nil {
-					fmt.Fprintln(w, "我的表达（经整理）", item.Expression.Statement)
+					p.println("我的表达（经整理）", item.Expression.Statement)
 				}
 			default:
-				fmt.Fprintln(w, item.ID, item.Title)
+				p.println(item.ID, item.Title)
 			}
 		}
 		if data.Next != "" {
-			fmt.Fprintln(w, "下一页 --cursor", data.Next)
+			p.println("下一页 --cursor", data.Next)
 		}
 	}
-	return nil
+	return p.err
 }
 
-func printSession(w io.Writer, v view) {
-	fmt.Fprintf(w, "\n%s [%s] %s\n", v.Title, v.ID, v.Started)
+func (p *printer) session(v view) {
+	p.printf("\n%s [%s] %s\n", v.Title, v.ID, v.Started)
 	if v.Source.Provider != "" {
-		fmt.Fprintln(w, "来源", v.Source.Provider, v.Source.SessionID, v.Source.URL)
-		fmt.Fprintln(w, "创建", v.Created, "更新", v.Updated)
+		p.println("来源", v.Source.Provider, v.Source.SessionID, v.Source.URL)
+		p.println("创建", v.Created, "更新", v.Updated)
 	} else if v.Open > 0 {
-		fmt.Fprintln(w, "待解决", v.Open)
+		p.println("待解决", v.Open)
 	}
 	if v.Recap != "" {
-		fmt.Fprintln(w, v.Recap)
+		p.println(v.Recap)
 	}
-	fmt.Fprintln(w, "AI 讲解", strings.Join(v.Covered, " · "))
-	fmt.Fprintln(w, "我的关注", strings.Join(v.Focus, " · "))
+	p.println("AI 讲解", strings.Join(v.Covered, " · "))
+	p.println("我的关注", strings.Join(v.Focus, " · "))
 	for _, e := range v.Expressions {
-		fmt.Fprintf(w, "我的表达（经整理） [%s] %s %s\n", e.Kind, e.ID, e.Statement)
+		p.printf("我的表达（经整理） [%s] %s %s\n", e.Kind, e.ID, e.Statement)
 	}
 	for _, d := range v.Doubts {
-		fmt.Fprintf(w, "疑惑 [%s] %s %s %s\n", d.Status, d.ID, d.Point, d.Resolution)
+		p.printf("疑惑 [%s] %s %s %s\n", d.Status, d.ID, d.Point, d.Resolution)
 		if d.Ref != "" {
-			fmt.Fprintln(w, "关联表达", d.Ref)
+			p.println("关联表达", d.Ref)
 		}
 	}
 	for _, c := range v.Concepts {
-		fmt.Fprintln(w, c.ID, c.Note)
+		p.println(c.ID, c.Note)
 	}
 }

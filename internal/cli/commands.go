@@ -51,7 +51,7 @@ func request(cmd *cobra.Command, args []string, action string) (json.RawMessage,
 			if err != nil {
 				return nil, err
 			}
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			in = f
 		}
 		raw, err := io.ReadAll(in)

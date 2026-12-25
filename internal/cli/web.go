@@ -106,7 +106,7 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 	if err != nil {
 		return fmt.Errorf("打开 Web 状态库失败: %w", err)
 	}
-	defer state.Close()
+	defer func() { _ = state.Close() }()
 
 	proxies, err := cfg.ParseTrustedProxies()
 	if err != nil {
@@ -137,7 +137,7 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 			return fmt.Errorf("学习库不可用: %w", err)
 		}
 		if err := state.Ping(ctx); err != nil {
-			return fmt.Errorf("Web 状态库不可用: %w", err)
+			return fmt.Errorf("无法访问 Web 状态库: %w", err)
 		}
 		return nil
 	}
@@ -183,7 +183,7 @@ func runWebCommand(
 	if err != nil {
 		return fmt.Errorf("打开 Web 状态库失败: %w", err)
 	}
-	defer state.Close()
+	defer func() { _ = state.Close() }()
 
 	proxies, err := cfg.ParseTrustedProxies()
 	if err != nil {
@@ -250,15 +250,17 @@ func runWebCommand(
 	}
 	baseURL := fmt.Sprintf("%s://%s", scheme, ln.Addr().String())
 	openURL := baseURL
+	label := "Learning Wiki Web "
 	if isLoopback {
 		code, err := handler.IssueBootstrapCode()
 		if err != nil {
 			return err
 		}
 		openURL = baseURL + "/auth/local?code=" + code
-		fmt.Fprintf(stdout, "Learning Wiki Web（本机模式）已启动：%s\n", openURL)
-	} else {
-		fmt.Fprintf(stdout, "Learning Wiki Web 已启动：%s\n", baseURL)
+		label = "Learning Wiki Web（本机模式）"
+	}
+	if _, err := fmt.Fprintf(stdout, "%s已启动：%s\n", label, openURL); err != nil {
+		return fmt.Errorf("无法输出 Web 地址: %w", err)
 	}
 	// 仅向 stderr 记录监听地址与模式元信息，绝不记录含一次性登录码的 openURL。
 	serverLogger.LogAttrs(ctx, slog.LevelInfo, "web server listening",
