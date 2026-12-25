@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"path/filepath"
 	"strings"
 
 	"learningwiki/internal/logging"
@@ -31,9 +30,9 @@ func (c Config) Validate() error {
 		if c.Storage.Path == "" {
 			return errors.New("storage.path 不能为空")
 		}
-		if c.Web.StatePath != "" {
-			if filepath.Clean(c.Web.StatePath) == filepath.Clean(c.Storage.Path) {
-				return errors.New("web.state_path 不能与 storage.path 相同")
+		if c.Web.Enabled || c.Web.StatePath != "" {
+			if _, err := c.WebStatePath(); err != nil {
+				return err
 			}
 		}
 		if c.Server.PublicURL != "" {

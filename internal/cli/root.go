@@ -200,7 +200,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 	} else {
 		db, err := sqlite.Open(ctx, cfg.Storage.Path, action == "init")
 		if err != nil {
-			return fmt.Errorf("打开本地学习库失败，检查配置或运行 learningwiki init: %w", err)
+			return fmt.Errorf("无法打开本地学习库，请检查路径和版本，新库请先运行 learningwiki init: %w", err)
 		}
 		defer db.Close()
 		localDB = db

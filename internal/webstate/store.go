@@ -6,15 +6,12 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
-	_ "embed"
+	"embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,15 +19,17 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"learningwiki/internal/dbutil"
 	"learningwiki/internal/domain"
-	_ "modernc.org/sqlite"
 )
 
-//go:embed 001.sql
-var initialSQL string
+//go:embed migrations/*.sql
+var migrations embed.FS
 
-//go:embed 002.sql
-var migration002SQL string
+var schema = dbutil.Schema{
+	Name: "Web 状态库", Migrations: migrations,
+	Tables: []string{"web_sessions", "web_settings", "auth_events", "web_access_logs"},
+}
 
 const (
 	// LocalTokenFingerprint 标识仅限本机回环一次性启动码签发的会话指纹。
@@ -181,101 +180,14 @@ func newSessionSecret() (rawToken, tokenHash, id string, err error) {
 	return rawToken, tokenHash, id, nil
 }
 
-// Open 打开或自动初始化独立的 web.db，权限限制为 0600 并启用 WAL。
+// Open 打开独立的 web.db，按需初始化或升级 Web 运行态。
 func Open(ctx context.Context, path string) (*Store, error) {
-	abs, err := filepath.Abs(path)
+	db, err := schema.Open(ctx, path, true)
 	if err != nil {
 		return nil, err
 	}
-	uriPath := filepath.ToSlash(abs)
-	if volume := filepath.VolumeName(abs); volume != "" {
-		if len(volume) != 2 || volume[1] != ':' {
-			return nil, errors.New("Web 状态库需要本地盘符路径，不支持 UNC 或设备路径")
-		}
-		uriPath = "/" + uriPath
-	}
-	if err := os.MkdirAll(filepath.Dir(abs), 0700); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(abs, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err == nil {
-		if closeErr := f.Close(); closeErr != nil {
-			return nil, closeErr
-		}
-	} else if !errors.Is(err, os.ErrExist) {
-		return nil, err
-	}
-
-	uri := url.URL{Scheme: "file", Path: uriPath}
-	db, err := sql.Open("sqlite", uri.String()+"?mode=rw&_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
-	if err != nil {
-		return nil, err
-	}
-	// 单进程单连接上限可避免 modernc sqlite 在高并发写日志时产生多余锁竞争。
+	// 限制同一进程写入访问日志时的锁竞争。
 	db.SetMaxOpenConns(4)
-
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-	var version int
-	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		tx.Rollback()
-		db.Close()
-		return nil, err
-	}
-	switch version {
-	case 2:
-		if err := tx.Commit(); err != nil {
-			db.Close()
-			return nil, err
-		}
-	case 1:
-		if _, err := tx.ExecContext(ctx, migration002SQL); err != nil {
-			tx.Rollback()
-			db.Close()
-			return nil, err
-		}
-		if err := tx.Commit(); err != nil {
-			db.Close()
-			return nil, err
-		}
-	case 0:
-		var count int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&count); err != nil {
-			tx.Rollback()
-			db.Close()
-			return nil, err
-		}
-		if count > 0 {
-			tx.Rollback()
-			db.Close()
-			return nil, errors.New("拒绝初始化已有数据的未知 Web 状态库")
-		}
-		if _, err := tx.ExecContext(ctx, initialSQL); err != nil {
-			tx.Rollback()
-			db.Close()
-			return nil, err
-		}
-		if _, err := tx.ExecContext(ctx, migration002SQL); err != nil {
-			tx.Rollback()
-			db.Close()
-			return nil, err
-		}
-		if err := tx.Commit(); err != nil {
-			db.Close()
-			return nil, err
-		}
-		if _, err := db.ExecContext(ctx, "PRAGMA journal_mode=WAL"); err != nil {
-			db.Close()
-			return nil, err
-		}
-	default:
-		tx.Rollback()
-		db.Close()
-		return nil, fmt.Errorf("Web 状态库版本 %d 不兼容", version)
-	}
 	return &Store{db: db}, nil
 }
 

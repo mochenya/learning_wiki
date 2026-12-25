@@ -4,22 +4,24 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
+	"learningwiki/internal/dbutil"
 	"learningwiki/internal/domain"
-	_ "modernc.org/sqlite"
 )
 
-//go:embed 001.sql
-var initial string
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+var schema = dbutil.Schema{
+	Name: "学习库", Migrations: migrations,
+	Tables: []string{"sessions", "concepts", "session_concepts", "concept_parents", "search"},
+}
 
 // Store 管理同一数据库的连接与事务。
 type Store struct{ db *sql.DB }
@@ -27,71 +29,13 @@ type Store struct{ db *sql.DB }
 // Tx 只在 Transact 的回调期间有效。
 type Tx struct{ tx *sql.Tx }
 
-func create(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	return f.Close()
-}
-
-// Open 打开已有库，仅当 init 为真时允许初始化空库。
+// Open 打开学习库，仅显式 init 时允许创建或升级。
 func Open(ctx context.Context, path string, init bool) (*Store, error) {
-	abs, err := filepath.Abs(path)
+	db, err := schema.Open(ctx, path, init)
 	if err != nil {
 		return nil, err
 	}
-	uriPath := filepath.ToSlash(abs)
-	if volume := filepath.VolumeName(abs); volume != "" {
-		if len(volume) != 2 || volume[1] != ':' {
-			return nil, errors.New("学习库需要本地盘符路径，不支持 UNC 或设备路径")
-		}
-		// SQLite 要求盘符位于 URI 路径内，不能将 C: 解析成主机名。
-		uriPath = "/" + uriPath
-	}
-	if init {
-		if err = os.MkdirAll(filepath.Dir(abs), 0700); err != nil {
-			return nil, err
-		}
-		if err = create(abs); err != nil && !errors.Is(err, os.ErrExist) {
-			return nil, err
-		}
-	}
-	uri := url.URL{Scheme: "file", Path: uriPath}
-	db, err := sql.Open("sqlite", uri.String()+"?mode=rw&_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
-	if err != nil {
-		return nil, err
-	}
-	store := &Store{db}
-	err = store.Transact(ctx, !init, false, func(tx *Tx) error {
-		var version int
-		if err := tx.tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-			return err
-		}
-		if version == 1 {
-			return nil
-		}
-		if version != 0 || !init {
-			return fmt.Errorf("数据库版本 %d 不兼容，请检查路径或运行 learningwiki init", version)
-		}
-		var count int
-		if err := tx.tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&count); err != nil {
-			return err
-		}
-		if count > 0 {
-			return errors.New("拒绝初始化已有数据的未知库")
-		}
-		_, err := tx.tx.ExecContext(ctx, initial)
-		return err
-	})
-	if err == nil && init {
-		_, err = db.ExecContext(ctx, "PRAGMA journal_mode=WAL")
-	}
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-	return store, nil
+	return &Store{db}, nil
 }
 
 // Close 释放连接池，不删除数据库文件。
@@ -117,12 +61,12 @@ func (s *Store) Check(ctx context.Context) error {
 
 // Backup 将一致性快照写入新文件，拒绝覆盖。
 func (s *Store) Backup(ctx context.Context, path string) error {
-	if err := create(path); err != nil {
+	if err := dbutil.Create(path); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, "VACUUM INTO ?", path)
 	if err != nil {
-		os.Remove(path)
+		_ = os.Remove(path)
 	}
 	return err
 }

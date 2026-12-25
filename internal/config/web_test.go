@@ -69,6 +69,13 @@ func TestWebConfigRejectsInvalid(t *testing.T) {
 		edit func(*Config)
 	}{
 		{
+			name: "default state path equals storage path",
+			edit: func(c *Config) {
+				c.Web.Enabled = true
+				c.Storage.Path = filepath.Join(dir, "web.db")
+			},
+		},
+		{
 			name: "invalid trusted proxy",
 			edit: func(c *Config) { c.Server.TrustedProxies = []string{"not-an-ip"} },
 		},

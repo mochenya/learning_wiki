@@ -79,15 +79,30 @@ func webStatePath(platform string) (string, error) {
 
 // WebStatePath 返回独立 Web 运行态数据库路径，默认与学习库同目录。
 func (c Config) WebStatePath() (string, error) {
-	if c.Web.StatePath != "" {
-		return expand(c.Web.StatePath)
+	var path string
+	var err error
+	switch {
+	case c.Web.StatePath != "":
+		path, err = expand(c.Web.StatePath)
+	case c.Mode == "local" && c.Storage.Path != "":
+		path = filepath.Join(filepath.Dir(c.Storage.Path), "web.db")
+	default:
+		return webStatePath(runtime.GOOS)
 	}
-	if c.Mode == "local" && c.Storage.Path != "" {
-		p, err := expand(c.Storage.Path)
-		if err != nil {
-			return "", err
-		}
-		return filepath.Join(filepath.Dir(p), "web.db"), nil
+	if err != nil || c.Mode != "local" {
+		return path, err
 	}
-	return webStatePath(runtime.GOOS)
+	// 先展开默认路径再比较，防止学习库恰好也叫 web.db。
+	state, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	wiki, err := filepath.Abs(c.Storage.Path)
+	if err != nil {
+		return "", err
+	}
+	if state == wiki {
+		return "", errors.New("web.state_path 不能与 storage.path 相同")
+	}
+	return path, nil
 }
