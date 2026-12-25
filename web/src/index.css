@@ -19,6 +19,7 @@
 
   --color-sage: #5e7c64;
   --color-sage-tint: #e3ebe2;
+  --color-sage-muted: #8a998b;
 
   --color-brass: #a58852;
   --color-brass-tint: #f3ecdc;
@@ -34,6 +35,7 @@
   --color-line: #dcd6c7;
   --color-line-strong: #c8bfa9;
   --color-line-faint: #e8e3d7;
+  --color-line-dim: #d2ccbe;
 
   --font-serif:
     'Cormorant Garamond', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', Georgia, serif;
@@ -105,6 +107,20 @@
     auto,
     56px 56px,
     56px 56px;
+}
+
+.atlas-ambient {
+  background:
+    radial-gradient(circle at 48% 48%, rgba(165, 136, 82, 0.1), transparent 18rem),
+    radial-gradient(circle at 52% 45%, rgba(94, 124, 100, 0.1), transparent 32rem);
+  mix-blend-mode: multiply;
+}
+
+.atlas-control-surface {
+  border: 1px solid color-mix(in srgb, var(--color-line-strong) 72%, transparent);
+  background-color: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(14px);
 }
 
 @keyframes atlas-fade-in {

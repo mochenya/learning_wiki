@@ -1,7 +1,7 @@
 import { omitUndefined } from '@/lib/omitUndefined';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { Compass, Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import { getErrorMessage } from '@/api/problem';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +22,21 @@ import { formatConceptLevel } from '@/lib/format';
 import { buildAtlasGraph, computeFocusNodeIds, type AtlasNode } from './graph';
 
 const EMPTY_CONCEPTS: ConceptSummary[] = [];
+
+const ATLAS_COLORS = {
+  pine: 'var(--color-pine)',
+  pineForeground: 'var(--color-pine-foreground)',
+  paper: 'var(--color-paper)',
+  surface: 'var(--color-surface)',
+  sage: 'var(--color-sage)',
+  sageMuted: 'var(--color-sage-muted)',
+  brass: 'var(--color-brass)',
+  rust: 'var(--color-rust)',
+  ink: 'var(--color-ink)',
+  inkMuted: 'var(--color-ink-muted)',
+  line: 'var(--color-line-strong)',
+  lineDim: 'var(--color-line-dim)',
+} as const;
 
 interface ViewportTransform {
   x: number;
@@ -47,6 +62,7 @@ export function AtlasPage() {
     {},
   );
   const [viewport, setViewport] = useState<ViewportTransform>({ x: 0, y: 0, scale: 1 });
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hasAutoFittedRef = useRef(false);
@@ -73,6 +89,18 @@ export function AtlasPage() {
 
   const treeQuery = useQuery(conceptTreeQueryOptions());
   const concepts = treeQuery.data?.items ?? EMPTY_CONCEPTS;
+  const conceptStats = useMemo(() => {
+    let domains = 0;
+    let topics = 0;
+    for (const concept of concepts) {
+      if (concept.level === 'domain') {
+        domains += 1;
+      } else {
+        topics += 1;
+      }
+    }
+    return { domains, topics };
+  }, [concepts]);
 
   const activeConceptId = selectedKind === 'concept' && selectedId ? selectedId : '';
   const activeSessionId = selectedKind === 'session' && selectedId ? selectedId : '';
@@ -128,8 +156,8 @@ export function AtlasPage() {
   }, [selectedId, selectedKind]);
 
   const focusNodeIds = useMemo(
-    () => computeFocusNodeIds(selectedGraphNodeId, graph.edges),
-    [selectedGraphNodeId, graph.edges],
+    () => computeFocusNodeIds(selectedGraphNodeId ?? hoveredNodeId, graph.edges),
+    [selectedGraphNodeId, hoveredNodeId, graph.edges],
   );
 
   const nodeMap = useMemo(() => {
@@ -310,10 +338,34 @@ export function AtlasPage() {
 
   return (
     <div ref={containerRef} className="bg-archival-dots relative h-full w-full overflow-hidden">
-      {/* 左上角轻量标题与图例 */}
+      <div className="atlas-ambient pointer-events-none absolute inset-0" aria-hidden="true" />
+
+      {/* 图谱标题与真实数据摘要 */}
       <div className="pointer-events-none absolute left-14 top-4 z-10 md:left-5">
-        <h1 className="font-serif text-xl font-semibold text-pine">知识图谱</h1>
-        <p className="mt-0.5 text-xs text-ink-muted">点击节点查看详情，拖拽节点可自由调整位置</p>
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-brass/50 bg-surface/75 text-brass-ink shadow-sm backdrop-blur-sm">
+            <Compass className="h-4 w-4" />
+          </span>
+          <div>
+            <h1 className="font-serif text-xl font-semibold tracking-[-0.01em] text-pine">
+              知识图谱
+            </h1>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              点击节点查看详情，拖拽节点可自由调整位置
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex items-center gap-2 text-[11px] text-ink-muted">
+          <span className="rounded-full border border-line bg-surface/70 px-2 py-1 backdrop-blur-sm">
+            {conceptStats.domains} 个领域
+          </span>
+          <span className="rounded-full border border-line bg-surface/70 px-2 py-1 backdrop-blur-sm">
+            {conceptStats.topics} 个专题
+          </span>
+          <span className="rounded-full border border-brass/35 bg-brass-tint/60 px-2 py-1 text-brass-ink backdrop-blur-sm">
+            {graph.edges.length} 条关系
+          </span>
+        </div>
       </div>
 
       {treeQuery.isLoading ? (
@@ -322,13 +374,13 @@ export function AtlasPage() {
         </div>
       ) : treeQuery.error ? (
         <div className="flex h-full items-center justify-center p-6">
-          <div className="max-w-md rounded-2xl border border-rust/30 bg-surface p-5 text-sm text-rust">
+          <div className="max-w-md rounded-[var(--radius-card)] border border-rust/30 bg-rust-tint/75 p-5 text-sm text-rust shadow-sm backdrop-blur-sm">
             {getErrorMessage(treeQuery.error, '加载知识图谱失败')}
           </div>
         </div>
       ) : concepts.length === 0 ? (
         <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-          <div className="rounded-3xl border border-line bg-surface px-8 py-7">
+          <div className="rounded-[var(--radius-plate)] border border-line-strong/80 bg-surface/85 px-8 py-7 shadow-[var(--shadow-float)] backdrop-blur-sm">
             <h2 className="font-serif text-xl font-semibold text-pine">还没有知识节点</h2>
             <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-muted">
               通过 CLI 或 MCP 记录第一条学习内容后，概念节点与关联关系会自动出现在这里。
@@ -349,7 +401,7 @@ export function AtlasPage() {
                 dx="0"
                 dy="3"
                 stdDeviation="4"
-                floodColor="#234736"
+                floodColor={ATLAS_COLORS.pine}
                 floodOpacity="0.12"
               />
             </filter>
@@ -357,14 +409,15 @@ export function AtlasPage() {
 
           <g transform={`translate(${viewport.x}, ${viewport.y}) scale(${viewport.scale})`}>
             {/* 极淡背景装饰刻度环 */}
-            <g opacity="0.2" stroke="#a58852" fill="none">
+            <g opacity="0.2" stroke={ATLAS_COLORS.brass} fill="none">
               <circle cx="0" cy="0" r="220" strokeDasharray="3 8" strokeWidth="1" />
               <circle cx="0" cy="0" r="340" strokeWidth="0.7" />
+              <path d="M -14 0 H 14 M 0 -14 V 14" strokeWidth="0.8" />
             </g>
 
             {/* 连线层 */}
             <g>
-              {graph.edges.map((edge) => {
+              {graph.edges.map((edge, edgeIndex) => {
                 const source = nodeMap.get(edge.source);
                 const target = nodeMap.get(edge.target);
                 if (!source || !target) {
@@ -382,10 +435,12 @@ export function AtlasPage() {
                       key={edge.id}
                       d={`M ${source.x} ${source.y} Q ${midX} ${midY} ${target.x} ${target.y}`}
                       fill="none"
-                      stroke="#a58852"
+                      stroke={ATLAS_COLORS.brass}
                       strokeWidth={Math.min(4, 1.8 + edge.weight * 0.45)}
                       strokeDasharray="6 5"
-                      opacity={0.95}
+                      opacity={dimmed ? 0.18 : 0.95}
+                      className={dimmed ? undefined : 'atlas-line-draw'}
+                      style={{ animationDelay: `${edgeIndex * 18}ms` }}
                     />
                   );
                 }
@@ -397,10 +452,12 @@ export function AtlasPage() {
                       y1={source.y}
                       x2={target.x}
                       y2={target.y}
-                      stroke="#8a998b"
+                      stroke={ATLAS_COLORS.sageMuted}
                       strokeWidth={1.3}
                       strokeDasharray="2 4"
-                      opacity={dimmed ? 0.25 : 0.78}
+                      opacity={dimmed ? 0.16 : 0.78}
+                      className={dimmed ? undefined : 'atlas-line-draw'}
+                      style={{ animationDelay: `${edgeIndex * 18}ms` }}
                     />
                   );
                 }
@@ -409,9 +466,11 @@ export function AtlasPage() {
                     key={edge.id}
                     d={`M ${source.x} ${source.y} Q ${midX} ${midY} ${target.x} ${target.y}`}
                     fill="none"
-                    stroke={dimmed ? '#d2ccbe' : '#5e7c64'}
+                    stroke={dimmed ? ATLAS_COLORS.lineDim : ATLAS_COLORS.sage}
                     strokeWidth={dimmed ? 1.1 : 1.7}
                     opacity={dimmed ? 0.4 : 0.85}
+                    className={dimmed ? undefined : 'atlas-line-draw'}
+                    style={{ animationDelay: `${edgeIndex * 18}ms` }}
                   />
                 );
               })}
@@ -419,7 +478,7 @@ export function AtlasPage() {
 
             {/* 节点层 */}
             <g>
-              {graph.nodes.map((node) => {
+              {graph.nodes.map((node, nodeIndex) => {
                 const isSelected = selectedGraphNodeId === node.id;
                 const dimmed = focusNodeIds.size > 0 && !focusNodeIds.has(node.id);
                 return (
@@ -428,92 +487,106 @@ export function AtlasPage() {
                     transform={`translate(${node.x}, ${node.y})`}
                     opacity={dimmed ? 0.32 : 1}
                     className="cursor-pointer"
+                    onPointerEnter={() => setHoveredNodeId(node.id)}
+                    onPointerLeave={() => setHoveredNodeId(null)}
                     onPointerDown={(e) => handleNodePointerDown(e, node)}
                   >
-                    {node.kind === 'domain' ? (
-                      <>
-                        <circle
-                          r={isSelected ? 33 : 29}
-                          fill="none"
-                          stroke={isSelected ? '#a58852' : '#5e7c64'}
-                          strokeWidth={isSelected ? 1.9 : 1.1}
-                          strokeDasharray={isSelected ? undefined : '3 4'}
-                        />
-                        <circle
-                          r={22}
-                          fill="#234736"
-                          stroke="#fcfbf7"
-                          strokeWidth={2.2}
-                          filter="url(#atlas-node-shadow)"
-                        />
-                        <text
-                          y={44}
-                          textAnchor="middle"
-                          fill="#202722"
-                          fontSize={13.5}
-                          fontWeight={600}
-                          fontFamily="var(--font-serif)"
-                        >
-                          {node.title}
-                        </text>
-                      </>
-                    ) : node.kind === 'topic' ? (
-                      <>
-                        <circle
-                          r={isSelected ? 21 : 17.5}
-                          fill={isSelected ? '#234736' : '#fcfbf7'}
-                          stroke={isSelected ? '#a58852' : '#5e7c64'}
-                          strokeWidth={isSelected ? 2.4 : 2}
-                          filter="url(#atlas-node-shadow)"
-                        />
-                        <circle r={6} fill={isSelected ? '#f4f1e8' : '#5e7c64'} />
-                        {node.multiParent ? (
+                    <g className="atlas-fade-in" style={{ animationDelay: `${nodeIndex * 28}ms` }}>
+                      {node.kind === 'domain' ? (
+                        <>
                           <circle
-                            cx={13.5}
-                            cy={-12.5}
-                            r={4.2}
-                            fill="#a58852"
-                            stroke="#fcfbf7"
-                            strokeWidth={1.4}
+                            r={isSelected ? 33 : 29}
+                            fill="none"
+                            stroke={isSelected ? ATLAS_COLORS.brass : ATLAS_COLORS.sage}
+                            strokeWidth={isSelected ? 1.9 : 1.1}
+                            strokeDasharray={isSelected ? undefined : '3 4'}
+                            className={isSelected ? 'atlas-focus-glow' : undefined}
                           />
-                        ) : null}
-                        <text
-                          y={33}
-                          textAnchor="middle"
-                          fill="#202722"
-                          fontSize={12.5}
-                          fontWeight={500}
-                        >
-                          {node.title}
-                        </text>
-                      </>
-                    ) : (
-                      <>
-                        <rect
-                          x={-11}
-                          y={-11}
-                          width={22}
-                          height={22}
-                          rx={8}
-                          fill={isSelected ? '#234736' : '#fcfbf7'}
-                          stroke={isSelected ? '#a58852' : '#234736'}
-                          strokeWidth={1.6}
-                        />
-                        {node.openDoubts > 0 ? (
                           <circle
-                            cx={9}
-                            cy={-9}
-                            r={4}
-                            fill="#a6533c"
-                            stroke="#fcfbf7"
-                            strokeWidth={1.3}
+                            r={22}
+                            fill={ATLAS_COLORS.pine}
+                            stroke={ATLAS_COLORS.surface}
+                            strokeWidth={2.2}
+                            filter="url(#atlas-node-shadow)"
                           />
-                        ) : null}
-                        <text y={25} textAnchor="middle" fill="#5d675f" fontSize={11}>
-                          {node.title.length > 12 ? `${node.title.slice(0, 12)}…` : node.title}
-                        </text>
-                      </>
-                    )}
+                          <text
+                            y={44}
+                            textAnchor="middle"
+                            fill={ATLAS_COLORS.ink}
+                            fontSize={13.5}
+                            fontWeight={600}
+                            fontFamily="var(--font-serif)"
+                          >
+                            {node.title}
+                          </text>
+                        </>
+                      ) : node.kind === 'topic' ? (
+                        <>
+                          <circle
+                            r={isSelected ? 21 : 17.5}
+                            fill={isSelected ? ATLAS_COLORS.pine : ATLAS_COLORS.surface}
+                            stroke={isSelected ? ATLAS_COLORS.brass : ATLAS_COLORS.sage}
+                            strokeWidth={isSelected ? 2.4 : 2}
+                            filter="url(#atlas-node-shadow)"
+                            className={isSelected ? 'atlas-focus-glow' : undefined}
+                          />
+                          <circle
+                            r={6}
+                            fill={isSelected ? ATLAS_COLORS.paper : ATLAS_COLORS.sage}
+                          />
+                          {node.multiParent ? (
+                            <circle
+                              cx={13.5}
+                              cy={-12.5}
+                              r={4.2}
+                              fill={ATLAS_COLORS.brass}
+                              stroke={ATLAS_COLORS.surface}
+                              strokeWidth={1.4}
+                            />
+                          ) : null}
+                          <text
+                            y={33}
+                            textAnchor="middle"
+                            fill={ATLAS_COLORS.ink}
+                            fontSize={12.5}
+                            fontWeight={500}
+                          >
+                            {node.title}
+                          </text>
+                        </>
+                      ) : (
+                        <>
+                          <rect
+                            x={-11}
+                            y={-11}
+                            width={22}
+                            height={22}
+                            rx={8}
+                            fill={isSelected ? ATLAS_COLORS.pine : ATLAS_COLORS.surface}
+                            stroke={isSelected ? ATLAS_COLORS.brass : ATLAS_COLORS.pine}
+                            strokeWidth={1.6}
+                          />
+                          {node.openDoubts > 0 ? (
+                            <circle
+                              cx={9}
+                              cy={-9}
+                              r={4}
+                              fill={ATLAS_COLORS.rust}
+                              stroke={ATLAS_COLORS.surface}
+                              strokeWidth={1.3}
+                            />
+                          ) : null}
+                          <text
+                            y={25}
+                            textAnchor="middle"
+                            fill={ATLAS_COLORS.inkMuted}
+                            fontSize={11}
+                          >
+                            {node.title.length > 12 ? `${node.title.slice(0, 12)}…` : node.title}
+                          </text>
+                        </>
+                      )}
+                    </g>
                   </g>
                 );
               })}
@@ -523,7 +596,7 @@ export function AtlasPage() {
       )}
 
       {/* 左下角浮动圆角控制栏 */}
-      <div className="absolute bottom-4 left-4 z-10 flex flex-wrap items-center gap-1.5 rounded-full border border-line bg-surface/95 px-2 py-1.5 shadow-sm backdrop-blur-sm">
+      <div className="atlas-control-surface absolute bottom-4 left-4 z-10 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-panel)] px-2 py-1.5">
         <button
           type="button"
           onClick={() => setShowDomains((v) => !v)}
@@ -596,7 +669,7 @@ export function AtlasPage() {
 
       {/* 右下角连线图例（抽屉收起时展示） */}
       {!drawerOpen ? (
-        <div className="pointer-events-none absolute bottom-5 right-5 hidden items-center gap-4 rounded-full border border-line bg-surface/90 px-3.5 py-1.5 text-[11px] text-ink-muted lg:flex">
+        <div className="atlas-control-surface pointer-events-none absolute bottom-5 right-5 hidden items-center gap-4 rounded-[var(--radius-panel)] px-3.5 py-1.5 text-[11px] text-ink-muted lg:flex">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-0.5 w-4 rounded bg-sage" />
             归属关系
@@ -616,8 +689,10 @@ export function AtlasPage() {
       <aside
         aria-label="节点详情"
         className={cn(
-          'absolute bottom-3.5 right-3.5 top-3.5 z-20 flex w-[420px] max-w-[calc(100%-28px)] flex-col rounded-[22px] border border-line-strong bg-surface shadow-[0_14px_38px_rgba(32,39,34,0.1)] transition-transform duration-200',
-          drawerOpen ? 'translate-x-0' : 'pointer-events-none translate-x-[calc(100%+28px)]',
+          'absolute bottom-3.5 right-3.5 top-3.5 z-20 flex w-[420px] max-w-[calc(100%-28px)] flex-col rounded-[var(--radius-card)] border border-line-strong/80 bg-surface shadow-[var(--shadow-panel)] transition-transform duration-300',
+          drawerOpen
+            ? 'translate-x-0 atlas-drawer-enter'
+            : 'pointer-events-none translate-x-[calc(100%+28px)]',
         )}
       >
         <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
