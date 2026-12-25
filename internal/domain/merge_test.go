@@ -54,3 +54,27 @@ func TestSessionApplyHistory(t *testing.T) {
 		}
 	})
 }
+
+// 覆盖空白、Unicode 和任意陈述内容，检查合并过程不改变旧判断。
+func FuzzExpressionHistory(f *testing.F) {
+	f.Add("我猜会转移所有权。", "我改认为只是借用。")
+	f.Add("同一句话", "同一句话")
+	f.Fuzz(func(t *testing.T, before, after string) {
+		first := Expression{ID: "e1", Kind: "prediction", Statement: before}
+		original := Session{
+			ID: "s1", Title: "借用", Source: Source{Provider: "codex"}, Recap: "讨论借用",
+			Covered: []string{}, Focus: []string{}, Expressions: []Expression{first}, Doubts: []Doubt{},
+			Links: []Link{{ID: "rust"}},
+		}
+		graph := Graph{"rust": {ID: "rust"}}
+		patch := Session{Expressions: []Expression{{ID: "e2", Kind: "revision", Statement: after}}}
+		next, err := original.Apply(patch, graph)
+		if err != nil || len(next.Expressions) != 2 || next.Expressions[0] != first || next.Expressions[1] != patch.Expressions[0] {
+			t.Fatalf("追加修正失败 %v", err)
+		}
+		replayed, err := next.Apply(patch, graph)
+		if err != nil || !reflect.DeepEqual(next, replayed) || len(original.Expressions) != 1 || original.Expressions[0] != first {
+			t.Fatalf("补丁重放改变历史 %v", err)
+		}
+	})
+}

@@ -71,12 +71,17 @@ func TestSessionTimeline(t *testing.T) {
 		return call(t, s, "get_session", map[string]string{"id": ids["stack"]}).(domain.Session)
 	}
 	original := detail()
+	var updated string
 	for _, want := range []string{"updated", "unchanged"} {
 		r := call(t, s, "upsert_session", patch).(SessionResult)
 		if r.Action != want {
 			t.Fatal(r)
 		}
 		got := detail()
+		if want == "unchanged" && got.Updated != updated {
+			t.Fatalf("重放补丁改变了更新时间 %s -> %s", updated, got.Updated)
+		}
+		updated = got.Updated
 		if got.Source != original.Source || got.Started != original.Started || len(got.Expressions) != 4 || len(got.Covered) != 6 || got.Doubts[1].Ref != "e4" || got.Doubts[1].Status != "unknown" {
 			t.Fatal(got)
 		}
@@ -111,7 +116,9 @@ func TestAtomicWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	var in map[string]any
-	json.Unmarshal(raw, &in)
+	if err := json.Unmarshal(raw, &in); err != nil {
+		t.Fatal(err)
+	}
 	in["concepts"] = []map[string]string{{"id": "absent"}}
 	bad, _ := json.Marshal(in)
 	if _, err := s.Call(t.Context(), "upsert_session", bad, false); err == nil {
