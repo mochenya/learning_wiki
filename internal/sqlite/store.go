@@ -9,7 +9,6 @@ import (
 	"errors"
 	"os"
 	"strings"
-	"unicode/utf8"
 
 	"learningwiki/internal/dbutil"
 	"learningwiki/internal/domain"
@@ -185,39 +184,4 @@ func (t *Tx) SaveSession(ctx context.Context, s domain.Session) error {
 	}
 	_, err = t.tx.ExecContext(ctx, "INSERT OR REPLACE INTO search(rowid,content) VALUES(?,?)", row, strings.Join(text, "\n"))
 	return err
-}
-
-// Sessions 按来源过滤，检索词和直接关联概念之间取并集。
-func (t *Tx) Sessions(ctx context.Context, terms, concepts []string, src domain.Source) ([]domain.Session, error) {
-	query := "SELECT data FROM sessions"
-	var where, alternatives []string
-	var args []any
-	for _, word := range terms {
-		// trigram 对少于三个字符的词没有索引项。
-		if utf8.RuneCountInString(word) < 3 {
-			alternatives = append(alternatives, "rowid IN (SELECT rowid FROM search WHERE instr(lower(content),?)>0)")
-			args = append(args, word)
-		} else {
-			alternatives = append(alternatives, "rowid IN (SELECT rowid FROM search WHERE search MATCH ?)")
-			args = append(args, `"`+strings.ReplaceAll(word, `"`, `""`)+`"`)
-		}
-	}
-	if len(concepts) > 0 {
-		ids, _ := json.Marshal(concepts)
-		alternatives = append(alternatives, "id IN (SELECT session_id FROM session_concepts WHERE concept_id IN (SELECT value FROM json_each(?)))")
-		args = append(args, string(ids))
-	}
-	if len(alternatives) > 0 {
-		where = append(where, "("+strings.Join(alternatives, " OR ")+")")
-	}
-	for _, pair := range [][2]string{{"provider", src.Provider}, {"session_id", src.SessionID}, {"url", src.URL}} {
-		if pair[1] != "" {
-			where = append(where, "json_extract(data,'$.source."+pair[0]+"')=?")
-			args = append(args, pair[1])
-		}
-	}
-	if len(where) > 0 {
-		query += " WHERE " + strings.Join(where, " AND ")
-	}
-	return rowsOf[domain.Session](ctx, t, query, args...)
 }

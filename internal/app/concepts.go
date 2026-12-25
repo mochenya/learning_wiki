@@ -62,24 +62,9 @@ func conceptDetail(ctx context.Context, tx *sqlite.Tx, g domain.Graph, id string
 	if !ok {
 		return ConceptDetail{}, domain.Missing("id", id)
 	}
-	var ids []string
-	for key := range descendants(g, id) {
-		ids = append(ids, key)
-	}
-	list, err := tx.Sessions(ctx, nil, ids, domain.Source{})
+	total, counts, err := tx.ConceptStats(ctx, id, descendants(g, id))
 	if err != nil {
 		return ConceptDetail{}, err
-	}
-	counts := map[string]int{}
-	for _, s := range list {
-		if !slices.ContainsFunc(s.Links, func(l domain.Link) bool { return l.ID == id }) {
-			continue
-		}
-		for _, l := range s.Links {
-			if l.ID != id {
-				counts[l.ID]++
-			}
-		}
 	}
 	links := []RelatedConcept{}
 	for key, n := range counts {
@@ -91,7 +76,7 @@ func conceptDetail(ctx context.Context, tx *sqlite.Tx, g domain.Graph, id string
 	return ConceptDetail{
 		Concept:      c,
 		Children:     matchConcepts(g, query{Parent: id}, nil),
-		SessionCount: len(list),
+		SessionCount: total,
 		Related:      links,
 	}, nil
 }

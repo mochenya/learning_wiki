@@ -83,9 +83,6 @@ func paginate[T any](all []T, q query) (Page[T], error) {
 	if offset >= len(all) {
 		return p, nil
 	}
-	if q.Limit == 0 {
-		q.Limit = 20
-	}
 	end := min(offset+q.Limit, len(all))
 	p.Items = all[offset:end]
 	if end < len(all) {
@@ -98,50 +95,45 @@ func read(ctx context.Context, tx *sqlite.Tx, name string, q query) (any, error)
 	if name == "get_session" {
 		return tx.Session(ctx, q.ID)
 	}
-	graph, err := tx.Graph(ctx)
-	if err != nil {
-		return nil, err
-	}
 	terms := strings.Fields(strings.ToLower(q.Query))
 	if len(terms) > 32 || ((name == "get_context" || q.Query != "") && len(terms) == 0) {
 		return nil, domain.Invalid("query", "请提供 1 至 32 个检索词")
 	}
-	concepts := matchConcepts(graph, q, terms)
-	if name == "find_concepts" {
-		return paginate(concepts, q)
-	}
-	if name == "get_concept" {
-		return conceptDetail(ctx, tx, graph, q.ID)
-	}
-	ids := []string{}
-	if len(terms) > 0 {
-		for _, c := range concepts {
-			ids = append(ids, c.ID)
+	var graph domain.Graph
+	if name == "get_context" || name == "get_concept" || name == "find_concepts" || q.Concept != "" || len(terms) > 0 {
+		var err error
+		if graph, err = tx.Graph(ctx); err != nil {
+			return nil, err
 		}
 	}
-	src := q.Source
-	if name == "get_context" {
-		src = domain.Source{}
-	}
-	sessions, err := tx.Sessions(ctx, terms, ids, src)
-	if err != nil {
-		return nil, err
-	}
-	sessions, err = filterTimeline(sessions, q, graph)
-	if err != nil {
-		return nil, err
+	if q.Limit == 0 && name != "get_context" {
+		q.Limit = 20
 	}
 	switch name {
-	case "list_doubts":
-		return listDoubts(sessions, q)
+	case "find_concepts":
+		return paginate(matchConcepts(graph, q, terms), q)
+	case "get_concept":
+		return conceptDetail(ctx, tx, graph, q.ID)
+	case "get_context":
+		return getContext(ctx, tx, q, terms, graph)
 	case "list_sessions":
-		return paginate(summaries(sessions, terms), q)
+		return listSessions(ctx, tx, q, terms, graph)
+	case "list_doubts":
+		return listDoubts(ctx, tx, q, graph)
 	default:
-		return recall(ctx, tx, q, terms, graph, concepts, sessions)
+		return nil, domain.Invalid("tool", "未知查询")
 	}
 }
 
-func descendants(g domain.Graph, id string) map[string]bool {
+func conceptIDs(concepts []ConceptSummary) []string {
+	ids := make([]string, len(concepts))
+	for i, c := range concepts {
+		ids[i] = c.ID
+	}
+	return ids
+}
+
+func descendants(g domain.Graph, id string) []string {
 	included := map[string]bool{id: true}
 	children := map[string][]string{}
 	for _, c := range g {
@@ -150,16 +142,15 @@ func descendants(g domain.Graph, id string) map[string]bool {
 		}
 	}
 	queue := []string{id}
-	for len(queue) > 0 {
-		for _, child := range children[queue[0]] {
+	for i := 0; i < len(queue); i++ {
+		for _, child := range children[queue[i]] {
 			if !included[child] {
 				included[child] = true
 				queue = append(queue, child)
 			}
 		}
-		queue = queue[1:]
 	}
-	return included
+	return queue
 }
 
 func date(s domain.Session) time.Time {
@@ -171,65 +162,11 @@ func date(s domain.Session) time.Time {
 	return t
 }
 
-func filterTimeline(all []domain.Session, q query, g domain.Graph) ([]domain.Session, error) {
-	var from, to time.Time
-	var err error
-	if q.From != "" {
-		from, err = time.Parse(time.RFC3339, q.From)
-		if err != nil {
-			return nil, domain.Invalid("from", "需要 RFC3339 时间")
-		}
-	}
-	if q.To != "" {
-		to, err = time.Parse(time.RFC3339, q.To)
-		if err != nil || !from.Before(to) {
-			return nil, domain.Invalid("to", "需要晚于起点的 RFC3339 时间")
-		}
-	}
-	var scope map[string]bool
-	if q.Concept != "" {
-		scope = descendants(g, q.Concept)
-	}
-	result := slices.DeleteFunc(all, func(s domain.Session) bool {
-		t := date(s)
-		return t.Before(from) || (!to.IsZero() && !t.Before(to)) || (scope != nil && !slices.ContainsFunc(s.Links, func(l domain.Link) bool { return scope[l.ID] }))
-	})
-	slices.SortFunc(result, func(a, b domain.Session) int {
+func sortTimeline(sessions []domain.Session) {
+	slices.SortFunc(sessions, func(a, b domain.Session) int {
 		if n := date(b).Compare(date(a)); n != 0 {
 			return n
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	return result, nil
-}
-
-// DoubtSummary 描述 list_doubts 返回的疑惑条目及其引用的表达。
-type DoubtSummary struct {
-	SessionID    string             `json:"session_id" doc:"所属学习会话 Wiki ID"`
-	SessionTitle string             `json:"session_title" doc:"所属学习会话标题"`
-	Doubt        domain.Doubt       `json:"doubt" doc:"疑惑明细（保留原会话局部 ID）"`
-	Expression   *domain.Expression `json:"expression,omitempty" doc:"doubt.ref 指向的对应用户表达（存在引用时返回）"`
-}
-
-func listDoubts(list []domain.Session, q query) (Page[DoubtSummary], error) {
-	if q.Status == nil {
-		q.Status = []string{"unresolved", "partial"}
-	}
-	var out []DoubtSummary
-	for _, s := range list {
-		for _, d := range s.Doubts {
-			if !slices.Contains(q.Status, d.Status) {
-				continue
-			}
-			row := DoubtSummary{s.ID, s.Title, d, nil}
-			for _, e := range s.Expressions {
-				if e.ID == d.Ref {
-					row.Expression = &e
-					break
-				}
-			}
-			out = append(out, row)
-		}
-	}
-	return paginate(out, q)
 }
