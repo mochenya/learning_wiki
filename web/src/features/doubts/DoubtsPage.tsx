@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { conceptTreeQueryOptions } from '@/features/concepts/queries';
 import { formatDoubtStatus, formatExpressionKind } from '@/lib/format';
+import { cn } from '@/lib/cn';
 import { doubtsInfiniteQueryOptions, type DoubtFilterPreset } from './queries';
 
 const FILTER_OPTIONS: { value: DoubtFilterPreset; label: string }[] = [
@@ -126,7 +127,16 @@ export function DoubtsPage() {
         ) : (
           <div className="space-y-3">
             {items.map((row) => (
-              <Card key={`${row.session_id}-${row.doubt.id}`} className="space-y-3">
+              <Card
+                key={`${row.session_id}-${row.doubt.id}`}
+                className={cn(
+                  'relative space-y-3 overflow-hidden border-l-[3px] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-sm',
+                  row.doubt.status === 'unresolved' && 'border-l-rust',
+                  row.doubt.status === 'partial' && 'border-l-brass',
+                  row.doubt.status === 'resolved' && 'border-l-sage',
+                  row.doubt.status === 'unknown' && 'border-l-line-strong',
+                )}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge
                     variant={
@@ -156,7 +166,7 @@ export function DoubtsPage() {
                 </p>
 
                 {row.expression ? (
-                  <blockquote className="rounded-xl border-l-[3px] border-brass bg-paper px-3.5 py-2.5 text-sm leading-relaxed text-ink-muted">
+                  <blockquote className="rounded-[var(--radius-panel)] border-l-[3px] border-brass bg-paper/60 px-3.5 py-2.5 text-sm leading-relaxed text-ink-muted">
                     <span className="mr-2 inline-block rounded-full bg-sage-tint px-2 py-0.5 text-[11px] font-medium text-pine">
                       {formatExpressionKind(row.expression.kind)}
                     </span>

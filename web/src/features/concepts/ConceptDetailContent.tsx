@@ -34,7 +34,9 @@ export function ConceptDetailContent({
   return (
     <div className="space-y-4">
       {concept.summary ? (
-        <p className="text-sm leading-relaxed text-ink-muted">{concept.summary}</p>
+        <p className="border-l-2 border-brass pl-3.5 text-sm leading-relaxed text-ink-muted">
+          {concept.summary}
+        </p>
       ) : null}
 
       {concept.aliases.length > 0 ? (
@@ -49,7 +51,7 @@ export function ConceptDetailContent({
       ) : null}
 
       {concept.parent_ids.length > 0 ? (
-        <InsetPanel>
+        <InsetPanel className="border-l-2 border-l-sage">
           <div className="mb-2 text-xs font-semibold text-pine">所属上级</div>
           <div className="flex flex-wrap gap-2">
             {concept.parent_ids.map((parentId) => (
@@ -67,7 +69,7 @@ export function ConceptDetailContent({
       ) : null}
 
       {concept.children.length > 0 ? (
-        <InsetPanel>
+        <InsetPanel className="border-l-2 border-l-pine">
           <div className="mb-2 text-xs font-semibold text-pine">
             下属专题（{concept.children.length}）
           </div>
@@ -87,7 +89,7 @@ export function ConceptDetailContent({
       ) : null}
 
       {concept.related.length > 0 ? (
-        <InsetPanel>
+        <InsetPanel className="border-l-2 border-l-brass">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-pine">共同出现的相关概念</span>
             <span className="text-[11px] text-brass-ink">按学习记录推导</span>
@@ -109,7 +111,7 @@ export function ConceptDetailContent({
       ) : null}
 
       {concept.body ? (
-        <InsetPanel>
+        <InsetPanel className="border-l-2 border-l-line-strong">
           <div className="mb-2 text-xs font-semibold text-pine">专题笔记</div>
           <Suspense fallback={<p role="status">正在加载正文…</p>}>
             <MarkdownContent content={concept.body} />
@@ -135,7 +137,7 @@ export function ConceptDetailContent({
                 key={session.id}
                 type="button"
                 onClick={() => onSelectSession?.(session.id)}
-                className="flex w-full flex-col gap-1.5 rounded-2xl border border-line bg-paper/75 p-3.5 text-left transition-colors hover:border-sage hover:bg-surface cursor-pointer"
+                className="flex w-full flex-col gap-1.5 rounded-[var(--radius-panel)] border border-line bg-paper/75 p-3.5 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-sage hover:bg-surface hover:shadow-sm cursor-pointer"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="flex items-center gap-2 text-sm font-medium text-ink">
@@ -166,7 +168,7 @@ export function ConceptDetailContent({
         )}
       </div>
 
-      <div className="pt-1 font-mono text-[11px] text-ink-muted">
+      <div className="border-t border-line-faint pt-2 font-mono text-[11px] text-ink-muted">
         更新于 {formatDateTime(concept.updated_at)}
       </div>
     </div>

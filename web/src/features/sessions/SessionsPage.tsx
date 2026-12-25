@@ -138,59 +138,62 @@ export function SessionsPage() {
             </p>
           </Card>
         ) : (
-          <div className="space-y-3">
+          <div className="relative space-y-4 pl-0 sm:pl-8">
+            <div className="pointer-events-none absolute bottom-4 left-3 top-4 hidden w-px bg-gradient-to-b from-brass/65 via-sage/45 to-transparent sm:block" />
             {items.map((session) => (
-              <Link
-                key={session.id}
-                to="/sessions/$sessionId"
-                params={{ sessionId: session.id }}
-                className="block focus:outline-none"
-              >
-                <Card className="space-y-3 transition-colors hover:border-sage">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-ink">
-                        <BookOpen className="h-4 w-4 shrink-0 text-pine" />
-                        <span>{session.title}</span>
-                      </h2>
-                      {session.started_at ? (
-                        <div className="mt-1 font-mono text-xs text-ink-muted">
-                          {formatDateTime(session.started_at)}
-                        </div>
+              <div key={session.id} className="relative">
+                <span className="absolute left-[-1.58rem] top-7 hidden h-3 w-3 rounded-full border-2 border-brass bg-paper shadow-[0_0_0_3px_var(--color-paper)] sm:block" />
+                <Link
+                  to="/sessions/$sessionId"
+                  params={{ sessionId: session.id }}
+                  className="block focus:outline-none"
+                >
+                  <Card className="relative space-y-3 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-sage hover:shadow-sm">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-ink">
+                          <BookOpen className="h-4 w-4 shrink-0 text-pine" />
+                          <span>{session.title}</span>
+                        </h2>
+                        {session.started_at ? (
+                          <div className="mt-1 font-mono text-xs text-ink-muted">
+                            {formatDateTime(session.started_at)}
+                          </div>
+                        ) : null}
+                      </div>
+                      {session.open_doubts > 0 ? (
+                        <Badge variant="rust">{session.open_doubts} 个待解疑惑</Badge>
                       ) : null}
                     </div>
-                    {session.open_doubts > 0 ? (
-                      <Badge variant="rust">{session.open_doubts} 个待解疑惑</Badge>
+
+                    {session.user_focus_range.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {session.user_focus_range.map((focus) => (
+                          <Badge key={focus} variant="sage">
+                            {focus}
+                          </Badge>
+                        ))}
+                      </div>
                     ) : null}
-                  </div>
 
-                  {session.user_focus_range.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {session.user_focus_range.map((focus) => (
-                        <Badge key={focus} variant="sage">
-                          {focus}
-                        </Badge>
-                      ))}
-                    </div>
-                  ) : null}
-
-                  {session.user_expressions.length > 0 ? (
-                    <div className="space-y-1.5 rounded-2xl border border-line bg-paper/70 px-3.5 py-2.5">
-                      {session.user_expressions.map((thought, idx) => (
-                        <p
-                          key={`${session.id}-t-${idx}`}
-                          className="text-sm leading-relaxed text-ink"
-                        >
-                          <span className="mr-2 inline-block rounded-full bg-sage-tint px-2 py-0.5 text-[11px] font-medium text-pine">
-                            {formatExpressionKind(thought.kind)}
-                          </span>
-                          {thought.statement}
-                        </p>
-                      ))}
-                    </div>
-                  ) : null}
-                </Card>
-              </Link>
+                    {session.user_expressions.length > 0 ? (
+                      <div className="space-y-1.5 rounded-2xl border border-line bg-paper/70 px-3.5 py-2.5">
+                        {session.user_expressions.map((thought, idx) => (
+                          <p
+                            key={`${session.id}-t-${idx}`}
+                            className="text-sm leading-relaxed text-ink"
+                          >
+                            <span className="mr-2 inline-block rounded-full bg-sage-tint px-2 py-0.5 text-[11px] font-medium text-pine">
+                              {formatExpressionKind(thought.kind)}
+                            </span>
+                            {thought.statement}
+                          </p>
+                        ))}
+                      </div>
+                    ) : null}
+                  </Card>
+                </Link>
+              </div>
             ))}
 
             {sessionsQuery.hasNextPage ? (

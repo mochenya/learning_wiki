@@ -33,7 +33,7 @@ export function SessionDetailContent({ session, onSelectConcept }: SessionDetail
   return (
     <div className="space-y-4">
       {/* 元信息与来源 */}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line-faint pb-3 text-xs text-ink-muted">
         <Badge variant="sage">{session.source.provider}</Badge>
         {session.started_at ? (
           <span className="font-mono">{formatDateTime(session.started_at)}</span>
@@ -60,7 +60,9 @@ export function SessionDetailContent({ session, onSelectConcept }: SessionDetail
 
       {/* 概述 */}
       {session.recap ? (
-        <p className="text-sm leading-relaxed text-ink-muted">{session.recap}</p>
+        <p className="border-l-2 border-brass pl-3.5 text-sm leading-relaxed text-ink-muted">
+          {session.recap}
+        </p>
       ) : null}
 
       {/* 关联概念 */}
@@ -82,7 +84,7 @@ export function SessionDetailContent({ session, onSelectConcept }: SessionDetail
       ) : null}
 
       {/* 第一层：AI 讲解范围 */}
-      <InsetPanel>
+      <InsetPanel className="border-l-2 border-l-sage">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-pine">AI 讲解范围</h3>
           <span className="text-[11px] text-ink-muted">仅记录对话中涉及的内容</span>
@@ -99,7 +101,7 @@ export function SessionDetailContent({ session, onSelectConcept }: SessionDetail
       </InsetPanel>
 
       {/* 第二层：我的关注 */}
-      <InsetPanel>
+      <InsetPanel className="border-l-2 border-l-pine">
         <h3 className="mb-2 text-xs font-semibold text-pine">我的关注</h3>
         {session.user_focus_range.length > 0 ? (
           <ul className="list-disc space-y-1.5 pl-4 text-sm leading-relaxed text-ink">
@@ -113,7 +115,7 @@ export function SessionDetailContent({ session, onSelectConcept }: SessionDetail
       </InsetPanel>
 
       {/* 第三层：我的表达 */}
-      <InsetPanel>
+      <InsetPanel className="border-l-2 border-l-brass">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-pine">我的表达（经整理）</h3>
           <span className="text-[11px] text-ink-muted">按发生顺序保留原意</span>
@@ -125,7 +127,7 @@ export function SessionDetailContent({ session, onSelectConcept }: SessionDetail
                 key={expr.id}
                 id={`session-expr-${session.id}-${expr.id}`}
                 className={cn(
-                  'rounded-xl border border-line bg-surface p-3 text-sm leading-relaxed transition-colors duration-300',
+                  'rounded-[var(--radius-panel)] border border-line bg-surface/80 p-3 text-sm leading-relaxed transition-colors duration-300',
                   highlightedExprId === expr.id && 'border-brass bg-brass-tint',
                 )}
               >
@@ -143,14 +145,19 @@ export function SessionDetailContent({ session, onSelectConcept }: SessionDetail
       </InsetPanel>
 
       {/* 第四层：疑惑 */}
-      <InsetPanel>
+      <InsetPanel className="border-l-2 border-l-rust">
         <h3 className="mb-2.5 text-xs font-semibold text-pine">疑惑</h3>
         {session.doubts.length > 0 ? (
           <div className="space-y-2.5">
             {session.doubts.map((doubt) => (
               <div
                 key={doubt.id}
-                className="rounded-xl border border-line bg-surface p-3 text-sm leading-relaxed"
+                className={cn(
+                  'rounded-[var(--radius-panel)] border border-line bg-surface/80 p-3 text-sm leading-relaxed transition-[border-color,background-color] duration-200',
+                  doubt.status === 'unresolved' && 'border-l-2 border-l-rust',
+                  doubt.status === 'partial' && 'border-l-2 border-l-brass',
+                  doubt.status === 'resolved' && 'border-l-2 border-l-sage',
+                )}
               >
                 <div className="mb-1.5 flex flex-wrap items-center gap-2">
                   <Badge
