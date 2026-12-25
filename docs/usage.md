@@ -41,7 +41,7 @@ Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/mochen
 
 自更新仅替换由脚本安装、同目录 `.learningwiki-install` 记录路径匹配的程序。源码构建和其他安装方式请按原方式升级。安装和更新会核对同一 Release 的 SHA256 清单并试运行新程序。校验和能发现文件损坏，无法独立验证发布者身份。
 
-更新成功后请重启正在运行的 MCP 服务。更新命令不读取个人配置或数据库，不提供版本回滚或降级。其他命令不会自动检查版本。
+涉及数据升级时，请先阅读[备份与恢复](#数据库备份升级与恢复)。更新成功后请重启正在运行的 MCP 服务。更新命令不读取个人配置或数据库，不提供版本回滚或降级。其他命令不会自动检查版本。
 
 Windows 建议先关闭使用同一程序的 MCP 服务。若无法直接替换运行中的文件，更新器会先把旧程序移到同目录的 `.learningwiki-new-*.exe.old`，再放入新程序。第二步失败时尝试恢复旧文件。若中途断电导致正式路径缺失，可在确认来源后把对应旧文件改回 `learningwiki.exe`。成功后若旧文件仍被占用，后台 PowerShell 会重试清理约 30 秒，仍被占用时可能留下临时文件。
 
@@ -271,3 +271,28 @@ learningwiki web --listen 127.0.0.1:8766 --no-open
 - 纯本机回环直连模式下自动忽略转发头、自动解锁本机 `config.toml` 可视化读写与诊断/备份接口（`/api/v1/local/*`），并可直接访问 `/docs`（Scalar 交互式文档）与 `/openapi.json`；公网 `mcp http` 模式不注册 `/auth/local` 与 `/api/v1/local/*`，且 `/docs` 与 `/openapi.json` 需管理员登录后才可访问。
 - 前端本地开发联调时，先启动 `learningwiki web --listen 127.0.0.1:8766 --no-open`，再运行 `pnpm --dir web dev`（Vite 默认将 `/api`、`/auth` 代理到 `127.0.0.1:8766`，保持同源 Cookie 与 Origin 防护一致）。
 - 完整接口契约与匿名只读配置见 [Web API v1](web-api.md) 与 [OpenAPI 3.1](openapi.json)。
+
+## 数据库备份、升级与恢复
+
+学习库和 Web 状态库分开管理。在数据库所在机器上操作，先核对 `learningwiki config path` 和 `learningwiki config show` 指向的实际路径。使用自定义配置时，操作原库的命令都要带上 `--config` 指定该文件。验证副本时改用独立配置。
+
+### 升级前
+
+1. 停止对原库的写入，关闭相关 MCP、Web 进程，保存旧程序和配置。使用**升级前的程序**运行 `learningwiki backup /备份目录/wiki-before.db`。父目录必须存在，目标文件必须是新路径。这个快照只包含学习库。
+2. 如果启用了 Web，另行备份 `web.state_path` 指向的状态库和配置。关闭所有连接后将库文件及仍存在的同名 `-wal`、`-shm` 文件一起保存。状态库含登录会话、站点设置和日志，备份目录应仅本人可访问。
+3. 将学习库快照复制到单独的验证目录，准备一个只指向这个副本的配置文件，例如 `/验证目录/config.toml`。
+
+```toml
+mode = "local"
+
+[storage]
+path = "/验证目录/wiki.db"
+```
+
+用旧程序执行 `learningwiki --config /验证目录/config.toml doctor` 和 `learningwiki --config /验证目录/config.toml session list --json`，确认能打开并核对已知记录。保留原始快照。
+
+### 升级和回退
+
+按发布说明更换程序。若学习库需要升级，确认路径和备份后运行 `learningwiki init`，再运行 `learningwiki doctor`。Web 状态库在对应 Web 服务启动时自动升级。程序会拒绝打开类型不符或版本过高的库。
+
+若升级失败，先停止服务并保留现场。迁移事务失败会回滚这一轮 SQL 及版本号。若已升级成功后需要回退，使用旧程序、旧配置和升级前的副本，在独立目录验证后切换路径。不要手动调低 `user_version`，也不要把不同时间点的数据库与 WAL 文件混用。回退到快照会丢失快照之后的写入，切换前先确认这段期间的数据如何保留。
