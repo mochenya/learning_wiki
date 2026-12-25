@@ -150,7 +150,7 @@ export function AppShell({ meta, children }: AppShellProps) {
         type="button"
         onClick={() => setSearchOpen(true)}
         className={cn(
-          'flex items-center gap-2 rounded-[var(--radius-control)] border border-line bg-surface text-sm text-ink-muted transition-colors hover:border-sage hover:text-pine cursor-pointer',
+          'flex items-center gap-2 rounded-[var(--radius-control)] border border-line bg-surface text-sm text-ink-muted transition-[color,border-color,background-color,box-shadow] duration-200 hover:border-sage hover:text-pine cursor-pointer',
           isCompact ? 'h-10 w-10 justify-center self-center p-0' : 'w-full px-3 py-2.5',
         )}
         title="搜索（⌘K）"
@@ -180,10 +180,10 @@ export function AppShell({ meta, children }: AppShellProps) {
                 to={item.to}
                 title={isCompact ? item.label : undefined}
                 className={cn(
-                  'flex items-center gap-2.5 rounded-[var(--radius-control)] text-sm font-medium transition-colors',
+                  'relative flex items-center gap-2.5 rounded-[var(--radius-control)] text-sm font-medium transition-[color,background-color] duration-200 before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-brass before:opacity-0',
                   isCompact ? 'h-10 w-10 justify-center self-center' : 'px-3 py-2.5',
                   active
-                    ? 'bg-pine text-pine-foreground'
+                    ? 'bg-sage-tint text-pine before:opacity-100'
                     : 'text-ink-muted hover:bg-surface/80 hover:text-ink',
                 )}
               >
@@ -208,10 +208,10 @@ export function AppShell({ meta, children }: AppShellProps) {
                   to={item.to}
                   title={isCompact ? item.label : undefined}
                   className={cn(
-                    'flex items-center gap-2.5 rounded-[var(--radius-control)] text-sm font-medium transition-colors',
+                    'relative flex items-center gap-2.5 rounded-[var(--radius-control)] text-sm font-medium transition-[color,background-color] duration-200 before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-brass before:opacity-0',
                     isCompact ? 'h-10 w-10 justify-center self-center' : 'px-3 py-2.5',
                     active
-                      ? 'bg-pine text-pine-foreground'
+                      ? 'bg-sage-tint text-pine before:opacity-100'
                       : 'text-ink-muted hover:bg-surface/80 hover:text-ink',
                   )}
                 >
@@ -224,9 +224,9 @@ export function AppShell({ meta, children }: AppShellProps) {
         ) : null}
       </nav>
 
-      <div className="space-y-2 border-t border-line pt-3">
+      <div className="space-y-2 border-t border-line/80 pt-3">
         {!isCompact ? (
-          <div className="flex items-center justify-between rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink-muted">
+          <div className="flex items-center justify-between rounded-[var(--radius-panel)] border border-line/80 bg-surface px-3 py-2 text-xs text-ink-muted">
             <span className="flex items-center gap-2">
               <span
                 className={cn(

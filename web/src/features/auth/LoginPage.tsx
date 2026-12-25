@@ -64,7 +64,7 @@ export function LoginPage() {
               preserveAspectRatio="xMidYMid slice"
               className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
             >
-              <g fill="none" stroke="#a58852">
+              <g fill="none" stroke="var(--color-brass)">
                 <circle cx="450" cy="380" r="290" strokeWidth="0.8" strokeDasharray="3 8" />
                 <circle cx="450" cy="380" r="365" strokeWidth="0.6" />
                 <line

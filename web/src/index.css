@@ -9,6 +9,9 @@
   --color-stage: #ebe6d9;
   --color-surface: #fcfbf7;
   --color-sidebar: #ede8dc;
+  --color-stage-deep: #16382b;
+  --color-stage-deep-ink: #f7f4ec;
+  --color-stage-grid: #6e8b78;
 
   --color-pine: #234736;
   --color-pine-hover: #2d5a45;
@@ -20,6 +23,7 @@
   --color-brass: #a58852;
   --color-brass-tint: #f3ecdc;
   --color-brass-ink: #72592c;
+  --color-brass-glow: #c4a969;
 
   --color-rust: #a6533c;
   --color-rust-tint: #f6e7e2;
@@ -29,6 +33,7 @@
 
   --color-line: #dcd6c7;
   --color-line-strong: #c8bfa9;
+  --color-line-faint: #e8e3d7;
 
   --font-serif:
     'Cormorant Garamond', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', Georgia, serif;
@@ -37,9 +42,13 @@
     'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius-card: 1.25rem;
+  --radius-card: 1.125rem;
+  --radius-panel: 0.95rem;
   --radius-plate: 1.625rem;
-  --radius-control: 0.875rem;
+  --radius-control: 0.75rem;
+  --ease-archival: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-panel: 0 18px 48px rgba(32, 39, 34, 0.12);
+  --shadow-float: 0 10px 24px rgba(32, 39, 34, 0.1);
 }
 
 @layer base {
@@ -63,13 +72,96 @@
     background-color: var(--color-sage-tint);
     color: var(--color-pine);
   }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brass);
+    outline-offset: 3px;
+  }
 }
 
 /* 图谱与封面使用的暖纸微点阵背景 */
 .bg-archival-dots {
   background-color: var(--color-paper);
-  background-image: radial-gradient(rgba(35, 71, 54, 0.14) 1px, transparent 1px);
-  background-size: 22px 22px;
+  background-image:
+    radial-gradient(rgba(35, 71, 54, 0.14) 1px, transparent 1px),
+    linear-gradient(rgba(165, 136, 82, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(165, 136, 82, 0.045) 1px, transparent 1px);
+  background-size:
+    22px 22px,
+    88px 88px,
+    88px 88px;
+}
+
+/* 3D 图谱使用的深松针科学舞台 */
+.bg-archival-stage {
+  background-color: var(--color-stage-deep);
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(196, 169, 105, 0.16), transparent 34rem),
+    radial-gradient(circle at 12% 12%, rgba(94, 124, 100, 0.18), transparent 28rem),
+    linear-gradient(rgba(110, 139, 120, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(110, 139, 120, 0.08) 1px, transparent 1px);
+  background-size:
+    auto,
+    auto,
+    56px 56px,
+    56px 56px;
+}
+
+@keyframes atlas-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes atlas-line-draw {
+  from {
+    opacity: 0;
+    stroke-dashoffset: 22;
+  }
+  to {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes atlas-focus-glow {
+  0%,
+  100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 0.94;
+  }
+}
+
+@keyframes atlas-drawer-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.atlas-fade-in {
+  animation: atlas-fade-in 520ms var(--ease-archival) both;
+}
+
+.atlas-line-draw {
+  animation: atlas-line-draw 720ms var(--ease-archival) both;
+}
+
+.atlas-focus-glow {
+  animation: atlas-focus-glow 2.4s ease-in-out infinite;
+}
+
+.atlas-drawer-enter {
+  animation: atlas-drawer-enter 260ms var(--ease-archival) both;
 }
 
 /* 专题 Markdown 正文排版样式 */

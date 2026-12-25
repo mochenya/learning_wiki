@@ -4,16 +4,17 @@ import type { ButtonHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine/40 focus-visible:ring-offset-2 focus-visible:ring-offset-paper',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-out cursor-pointer disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine/40 focus-visible:ring-offset-2 focus-visible:ring-offset-paper',
   {
     variants: {
       variant: {
-        primary: 'rounded-full bg-pine text-pine-foreground border border-pine hover:bg-pine-hover',
+        primary:
+          'rounded-[var(--radius-control)] bg-pine text-pine-foreground border border-pine shadow-sm hover:-translate-y-px hover:bg-pine-hover hover:shadow-md',
         leaf: 'rounded-[18px_18px_18px_6px] bg-pine text-pine-foreground border border-pine hover:bg-pine-hover',
         secondary:
-          'rounded-full bg-surface text-pine border border-sage/45 hover:bg-sage-tint hover:border-pine',
+          'rounded-[var(--radius-control)] bg-surface text-pine border border-sage/45 hover:-translate-y-px hover:bg-sage-tint hover:border-pine',
         outline:
-          'rounded-full bg-surface text-ink border border-line-strong hover:border-pine hover:text-pine',
+          'rounded-[var(--radius-control)] bg-surface text-ink border border-line-strong hover:-translate-y-px hover:border-pine hover:text-pine',
         ghost: 'rounded-xl bg-transparent text-ink-muted hover:bg-surface hover:text-pine',
         danger:
           'rounded-full bg-rust-tint text-rust border border-rust/35 hover:bg-rust hover:text-pine-foreground',

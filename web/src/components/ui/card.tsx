@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('rounded-[var(--radius-card)] border border-line bg-surface p-5', className)}
+      className={cn('rounded-[var(--radius-card)] border border-line/90 bg-surface p-5', className)}
       {...props}
     />
   );
@@ -19,7 +19,10 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 export function InsetPanel({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('rounded-2xl border border-line bg-paper/80 px-4 py-3.5', className)}
+      className={cn(
+        'rounded-[var(--radius-panel)] border border-line/80 bg-paper/70 px-4 py-3.5',
+        className,
+      )}
       {...props}
     />
   );
