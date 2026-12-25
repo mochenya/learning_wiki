@@ -39,10 +39,6 @@ export default defineConfig({
               name: 'vendor-markdown',
               test: /node_modules[\\/](react-markdown|remark-|rehype-|unified|mdast-|micromark|hast-)/,
             },
-            {
-              name: 'vendor-three',
-              test: /node_modules[\\/](three|@react-three)[\\/]/,
-            },
             { name: 'vendor-graph', test: /node_modules[\\/]d3-/ },
           ],
         },
