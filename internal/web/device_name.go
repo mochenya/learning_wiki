@@ -2,71 +2,10 @@
 package web
 
 import (
-	"net"
-	"net/http"
-	"net/netip"
 	"os"
 	"strings"
 	"unicode"
 )
-
-// ClientIP 按受信任反代白名单提取客户端真实 IP，拒绝客户端直连伪造转发头。
-func ClientIP(r *http.Request, trusted []netip.Prefix) string {
-	ip, _ := clientIPAndTrusted(r, trusted)
-	return ip
-}
-
-func isTrustedPeer(r *http.Request, trusted []netip.Prefix) bool {
-	_, ok := clientIPAndTrusted(r, trusted)
-	return ok
-}
-
-func clientIPAndTrusted(r *http.Request, trusted []netip.Prefix) (string, bool) {
-	peerHost, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		peerHost = strings.TrimSpace(r.RemoteAddr)
-	}
-	peerHost = strings.Trim(peerHost, "[]")
-	peerIP, err := netip.ParseAddr(peerHost)
-	if err != nil {
-		return peerHost, false
-	}
-	peerIP = peerIP.Unmap()
-	if !isTrustedIP(peerIP, trusted) {
-		return peerIP.String(), false
-	}
-
-	if raw := strings.TrimSpace(r.Header.Get("X-Real-IP")); raw != "" {
-		if ip, err := netip.ParseAddr(strings.Trim(raw, "[]")); err == nil {
-			return ip.Unmap().String(), true
-		}
-	}
-
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		for i := len(parts) - 1; i >= 0; i-- {
-			candidate := strings.Trim(strings.TrimSpace(parts[i]), "[]")
-			ip, err := netip.ParseAddr(candidate)
-			if err != nil {
-				break
-			}
-			ip = ip.Unmap()
-			if !isTrustedIP(ip, trusted) {
-				return ip.String(), true
-			}
-		}
-	}
-	return peerIP.String(), true
-}
-
-func isTrustedIP(ip netip.Addr, trusted []netip.Prefix) bool {
-	for _, p := range trusted {
-		if p.Contains(ip) {
-			return true
-		}
-	}
-	return false
-}
 
 // ParseDeviceName 从 User-Agent 提取简洁可读的设备与浏览器名称。
 func ParseDeviceName(ua string) string {

@@ -7,15 +7,14 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"net/http"
 	"os/exec"
 	"runtime"
 	"strings"
-	"time"
 
 	"learningwiki/internal/app"
 	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
+	"learningwiki/internal/httpx"
 	"learningwiki/internal/logging"
 	"learningwiki/internal/sqlite"
 	"learningwiki/internal/transport"
@@ -243,7 +242,7 @@ func runWebCommand(
 	if err != nil {
 		return err
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 
 	scheme := "http"
 	if cfg.Server.Cert != "" {
@@ -273,40 +272,7 @@ func runWebCommand(
 		go openBrowser(openURL)
 	}
 
-	srv := &http.Server{
-		Handler:           handler,
-		ErrorLog:          logging.NewStdErrorLogger(serverLogger),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		IdleTimeout:       time.Minute,
-	}
-	done := make(chan error, 1)
-	go func() {
-		if cfg.Server.Cert != "" {
-			done <- srv.ServeTLS(ln, cfg.Server.Cert, cfg.Server.Key)
-		} else {
-			done <- srv.Serve(ln)
-		}
-	}()
-	select {
-	case err := <-done:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
-		serverLogger.LogAttrs(ctx, slog.LevelError, "web server exited", slog.String("error", err.Error()))
-		return err
-	case <-ctx.Done():
-		serverLogger.LogAttrs(context.Background(), slog.LevelInfo, "web server shutting down")
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		err := srv.Shutdown(shutdown)
-		if err != nil {
-			serverLogger.LogAttrs(context.Background(), slog.LevelError, "web server shutdown failed", slog.String("error", err.Error()))
-			return err
-		}
-		serverLogger.LogAttrs(context.Background(), slog.LevelInfo, "web server stopped")
-		return nil
-	}
+	return httpx.Server{Handler: handler, Logger: serverLogger, Name: "web", Cert: cfg.Server.Cert, Key: cfg.Server.Key}.Serve(ctx, ln)
 }
 
 func openBrowser(target string) {

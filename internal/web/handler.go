@@ -24,6 +24,7 @@ import (
 	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
 	"learningwiki/internal/domain"
+	"learningwiki/internal/httpx"
 	"learningwiki/internal/logging"
 	"learningwiki/internal/webstate"
 )
@@ -233,15 +234,8 @@ func (h *Handler) recoveryMiddleware() gin.HandlerFunc {
 func (h *Handler) requestContextAndLogMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := h.now()
-		reqID := ""
-		if isTrustedPeer(c.Request, h.opts.TrustedProxies) {
-			if candidate, ok := logging.SanitizeRequestID(c.GetHeader("X-Request-Id")); ok {
-				reqID = candidate
-			}
-		}
-		if reqID == "" {
-			reqID = logging.NewRequestID()
-		}
+		ip, trustedPeer := httpx.ClientIP(c.Request, h.opts.TrustedProxies)
+		reqID := httpx.RequestID(c.Request, trustedPeer)
 		c.Header("X-Request-Id", reqID)
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Referrer-Policy", "same-origin")
@@ -258,10 +252,6 @@ func (h *Handler) requestContextAndLogMiddleware() gin.HandlerFunc {
 
 		status := c.Writer.Status()
 		ai := authFromContext(c.Request.Context())
-		ip := ai.IP
-		if ip == "" {
-			ip = ClientIP(c.Request, h.opts.TrustedProxies)
-		}
 		actor := "anonymous"
 		sessionID := ""
 		if ai.Authenticated {

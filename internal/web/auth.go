@@ -15,6 +15,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"learningwiki/internal/domain"
+	"learningwiki/internal/httpx"
 	"learningwiki/internal/webstate"
 )
 
@@ -210,8 +211,9 @@ func (h *Handler) authContextMiddleware() gin.HandlerFunc {
 			abortGinProblem(c, err)
 			return
 		}
+		ip, _ := httpx.ClientIP(c.Request, h.opts.TrustedProxies)
 		state := authState{
-			IP:        ClientIP(c.Request, h.opts.TrustedProxies),
+			IP:        ip,
 			UserAgent: c.Request.UserAgent(),
 			Settings:  settings,
 		}
