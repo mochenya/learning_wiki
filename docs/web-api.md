@@ -79,7 +79,7 @@ Web 端使用**有状态 Session + `HttpOnly` Cookie（`lw_session`）**：
 
 | 方法与路径 | 权限 | 输入 / 输出 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/local/config` | 管理员 | 输出 `{"path","config"}` | 返回配置文件路径与安全视图（不含明文 Token） |
+| `GET /api/v1/local/config` | 管理员 | 输出 `{"path","config"}` | 返回配置文件路径与可编辑配置（不含明文 Token，未显式配置的 token_env 保持省略） |
 | `PUT /api/v1/local/config` | 管理员 | `config.Config` JSON 对象 | 校验并原子写回 `config.toml`，返回 `restart_required: true` |
 | `GET /api/v1/local/doctor` | 管理员 | 输出 `{"ok","mode","message"}` | 执行本机 SQLite 或远程连接诊断 |
 | `POST /api/v1/local/backup` | 管理员 | 入参 `{"path":"..."}` | 仅 `mode = "local"` 可用，拒绝覆盖已有目标文件 |

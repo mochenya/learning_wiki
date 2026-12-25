@@ -19,7 +19,7 @@ func TestExampleConfigLoads(t *testing.T) {
 	if err := cfg.CheckListener(); err != nil {
 		t.Fatalf("example config CheckListener: %v", err)
 	}
-	if cfg.Mode != "local" || cfg.staticTokenExplicit || cfg.Log.Level != "" || cfg.Log.Format != "" {
-		t.Fatalf("unexpected example config defaults: mode=%q explicitToken=%v log=%+v", cfg.Mode, cfg.staticTokenExplicit, cfg.Log)
+	if cfg.Mode != "local" || cfg.Auth.Env != "" || cfg.Auth.File != "" || cfg.Log.Level != "" || cfg.Log.Format != "" {
+		t.Fatalf("unexpected example config defaults: mode=%q explicitToken=%t log=%+v", cfg.Mode, cfg.Auth.Env != "" || cfg.Auth.File != "", cfg.Log)
 	}
 }

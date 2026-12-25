@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -119,6 +120,51 @@ func TestOAuthConfigRejectsInvalid(t *testing.T) {
 			}
 			if _, err := Load(p); err == nil {
 				t.Fatalf("expected error for %s", tc.name)
+			}
+		})
+	}
+}
+
+func TestOAuthConfigRoundTrip(t *testing.T) {
+	t.Setenv("LEARNINGWIKI_TOKEN", "")
+	t.Setenv("CUSTOM_LW_TOKEN", "")
+	for _, tc := range []struct {
+		name, auth string
+		explicit   bool
+	}{
+		{"未配置凭据来源", "", false},
+		{"显式指定默认变量", "token_env = 'LEARNINGWIKI_TOKEN'", true},
+		{"显式指定其他变量", "token_env = 'CUSTOM_LW_TOKEN'", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			raw := "[storage]\npath='~/wiki.db'\n[server]\npublic_url='https://wiki.example.com/mcp'\n[auth]\n" + tc.auth + "\n[auth.oauth]\nenabled=true\nissuer='https://id.example.com'\nallowed_subjects=['user']\n"
+			if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 模拟本机 Web API 读取配置，只修改日志设置后原样提交。
+			body, err := json.Marshal(loaded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var edited Config
+			if err := json.Unmarshal(body, &edited); err != nil {
+				t.Fatal(err)
+			}
+			edited.Log.Level = "warn"
+			if err := Save(path, edited); err != nil {
+				t.Fatal(err)
+			}
+			reloaded, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := reloaded.OptionalToken(); (err != nil) != tc.explicit {
+				t.Fatalf("保存后静态凭据要求发生变化，explicit=%t, err=%v", tc.explicit, err)
 			}
 		})
 	}

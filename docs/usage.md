@@ -203,7 +203,7 @@ listen = "127.0.0.1:8765"
 public_url = "https://wiki.example.com/mcp"
 
 [auth]
-# 可选：继续为远程 CLI 和 Codex 提供静态 Token；若删掉且未设 LEARNINGWIKI_TOKEN 则为纯 OAuth 模式
+# 可选：继续为远程 CLI 和 Codex 提供静态 Token；若省略此项且未设 LEARNINGWIKI_TOKEN 则为纯 OAuth 模式
 token_env = "LEARNINGWIKI_TOKEN"
 
 [auth.oauth]

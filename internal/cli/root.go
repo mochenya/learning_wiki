@@ -170,6 +170,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		return err
 	}
 	if action == "show" {
+		cfg.Auth.Env = cfg.TokenEnv()
 		return show(cfg)
 	}
 	var backend caller

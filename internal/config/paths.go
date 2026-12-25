@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 func expand(path string) (string, error) {
@@ -74,4 +75,19 @@ func webStatePath(platform string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(filepath.Dir(dbPath), "web.db"), nil
+}
+
+// WebStatePath 返回独立 Web 运行态数据库路径，默认与学习库同目录。
+func (c Config) WebStatePath() (string, error) {
+	if c.Web.StatePath != "" {
+		return expand(c.Web.StatePath)
+	}
+	if c.Mode == "local" && c.Storage.Path != "" {
+		p, err := expand(c.Storage.Path)
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(filepath.Dir(p), "web.db"), nil
+	}
+	return webStatePath(runtime.GOOS)
 }
