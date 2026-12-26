@@ -17,7 +17,7 @@ var migrations embed.FS
 
 var schema = dbutil.Schema{
 	Name: "Web 状态库", Migrations: migrations,
-	Tables: []string{"web_sessions", "web_settings", "auth_events", "web_access_logs"},
+	Tables: []string{"web_sessions", "web_settings", "auth_events", "web_access_logs", "mcp_tool_calls"},
 }
 
 const (
@@ -26,6 +26,7 @@ const (
 
 	maxAuthEvents = 2000
 	maxAccessLogs = 10000
+	maxMCPCalls   = 10000
 	pruneEvery    = 64
 )
 
@@ -34,6 +35,7 @@ type Store struct {
 	db          *sql.DB
 	accessCount atomic.Uint64
 	eventCount  atomic.Uint64
+	mcpCount    atomic.Uint64
 }
 
 // Open 打开独立的 web.db，按需初始化或升级 Web 运行态。

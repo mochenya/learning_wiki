@@ -364,6 +364,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/web/logs/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查看 MCP 工具调用记录
+         * @description 仅管理员可访问；只保存工具名、客户端、结果、耗时和写入动作等脱敏元数据，不保存工具参数或学习正文。
+         */
+        get: operations["list-mcp-tool-calls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/web/oauth": {
         parameters: {
             query?: never;
@@ -711,6 +731,58 @@ export interface components {
             /** @description 本次登录创建的有状态设备会话 ID（ws_ 前缀） */
             session_id: string;
         };
+        MCPCallLog: {
+            /**
+             * @description 写入工具实际动作
+             * @enum {string}
+             */
+            action?: "created" | "updated" | "unchanged";
+            /** @description 鉴权方式 */
+            auth_method?: string;
+            /** @description MCP 客户端名称 */
+            client_name?: string;
+            /** @description MCP 客户端版本 */
+            client_version?: string;
+            /**
+             * Format: date-time
+             * @description 调用时间（RFC3339）
+             */
+            created_at: string;
+            /** @description 联合创建的概念 ID */
+            created_concepts?: string[];
+            /**
+             * Format: int64
+             * @description 调用耗时（毫秒）
+             */
+            duration_ms: number;
+            /**
+             * Format: int64
+             * @description 自增调用记录序号
+             */
+            id: number;
+            /** @description 客户端真实 IP（可用时） */
+            ip?: string;
+            /** @description MCP 协议会话 ID */
+            mcp_session_id?: string;
+            /** @description 业务错误码 */
+            problem_code?: string;
+            /** @description 关联的 HTTP 请求 ID */
+            request_id?: string;
+            /**
+             * @description 调用结果
+             * @enum {string}
+             */
+            status: "success" | "business_error" | "internal_error";
+            /** @description 写入工具的目标记录 ID */
+            target_id?: string;
+            /** @description 调用的 MCP 工具名 */
+            tool: string;
+            /**
+             * @description 调用传输方式
+             * @enum {string}
+             */
+            transport: "streamable_http" | "stdio";
+        };
         MetaBody: {
             /** @description 站点当前是否允许匿名只读访问 */
             allow_anonymous: boolean;
@@ -825,6 +897,12 @@ export interface components {
         PageDoubtSummary: {
             /** @description 当前页数据列表 */
             items: components["schemas"]["DoubtSummary"][];
+            /** @description 下一页不透明游标，末页时省略 */
+            next_cursor?: string;
+        };
+        PageMCPCallLog: {
+            /** @description 当前页日志条目 */
+            items: components["schemas"]["MCPCallLog"][];
             /** @description 下一页不透明游标，末页时省略 */
             next_cursor?: string;
         };
@@ -2585,6 +2663,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageAuthEvent"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-mcp-tool-calls": {
+        parameters: {
+            query?: {
+                /** @description MCP 工具名过滤 */
+                tool?: string;
+                /** @description 调用结果过滤 */
+                status?: "success" | "business_error" | "internal_error";
+                /** @description 按客户端真实 IP 过滤 */
+                ip?: string;
+                /** @description 每页条数（默认 20，上限 100） */
+                limit?: number;
+                /** @description 上一页返回的 next_cursor */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageMCPCallLog"];
                 };
             };
             /** @description Bad Request */

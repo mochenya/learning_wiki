@@ -3,10 +3,12 @@ package webstate
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
 
+	"learningwiki/internal/audit"
 	"learningwiki/internal/domain"
 )
 
@@ -34,6 +36,26 @@ type AccessLog struct {
 	CreatedAt string `json:"created_at" format:"date-time" doc:"访问时间（RFC3339）"`
 }
 
+// MCPCallLog 表示一条脱敏的 MCP 工具调用记录。
+type MCPCallLog struct {
+	ID              int64    `json:"id" doc:"自增调用记录序号"`
+	Tool            string   `json:"tool" doc:"调用的 MCP 工具名"`
+	Transport       string   `json:"transport" enum:"streamable_http,stdio" doc:"调用传输方式"`
+	ClientName      string   `json:"client_name,omitempty" doc:"MCP 客户端名称"`
+	ClientVersion   string   `json:"client_version,omitempty" doc:"MCP 客户端版本"`
+	MCPSessionID    string   `json:"mcp_session_id,omitempty" doc:"MCP 协议会话 ID"`
+	RequestID       string   `json:"request_id,omitempty" doc:"关联的 HTTP 请求 ID"`
+	IP              string   `json:"ip,omitempty" doc:"客户端真实 IP（可用时）"`
+	AuthMethod      string   `json:"auth_method,omitempty" doc:"鉴权方式"`
+	Status          string   `json:"status" enum:"success,business_error,internal_error" doc:"调用结果"`
+	ProblemCode     string   `json:"problem_code,omitempty" doc:"业务错误码"`
+	DurationMS      int64    `json:"duration_ms" doc:"调用耗时（毫秒）"`
+	Action          string   `json:"action,omitempty" enum:"created,updated,unchanged" doc:"写入工具实际动作"`
+	TargetID        string   `json:"target_id,omitempty" doc:"写入工具的目标记录 ID"`
+	CreatedConcepts []string `json:"created_concepts,omitempty" doc:"联合创建的概念 ID"`
+	CreatedAt       string   `json:"created_at" format:"date-time" doc:"调用时间（RFC3339）"`
+}
+
 // Page 与主 API 保持一致的游标分页包装。
 type Page[T any] struct {
 	Items      []T    `json:"items" doc:"当前页日志条目"`
@@ -45,6 +67,8 @@ type LogQuery struct {
 	Actor  string
 	IP     string
 	Event  string
+	Tool   string
+	Status string
 	Limit  int
 	Cursor string
 }
@@ -80,6 +104,92 @@ func (s *Store) RecordAccessLog(ctx context.Context, entry AccessLog, retentionD
 		s.PruneAccessLogs(ctx, retentionDays, now)
 	}
 	return nil
+}
+
+// RecordMCPCall 写入脱敏的 MCP 工具调用记录，并按总条数上限清理历史行。
+func (s *Store) RecordMCPCall(ctx context.Context, ev audit.MCPCall) error {
+	now := time.Now().UTC()
+	concepts, err := json.Marshal(ev.CreatedConcepts)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx,
+		"INSERT INTO mcp_tool_calls(tool, transport, client_name, client_version, mcp_session_id, request_id, ip, auth_method, status, problem_code, duration_ms, action, target_id, created_concepts, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		ev.Tool, ev.Transport, truncateRunes(ev.ClientName, 128), truncateRunes(ev.ClientVersion, 128), truncateRunes(ev.MCPSessionID, 128), truncateRunes(ev.RequestID, 128), truncateRunes(ev.IP, 128), truncateRunes(ev.AuthMethod, 64), ev.Status, truncateRunes(ev.ProblemCode, 128), ev.DurationMS, ev.Action, truncateRunes(ev.TargetID, 256), string(concepts), now.Unix(),
+	); err != nil {
+		return err
+	}
+	if s.mcpCount.Add(1)%pruneEvery == 0 {
+		_, _ = s.db.ExecContext(ctx,
+			"DELETE FROM mcp_tool_calls WHERE id NOT IN (SELECT id FROM mcp_tool_calls ORDER BY id DESC LIMIT ?)",
+			maxMCPCalls,
+		)
+	}
+	return nil
+}
+
+// ListMCPCalls 按时间倒序分页读取 MCP 工具调用记录。
+func (s *Store) ListMCPCalls(ctx context.Context, q LogQuery) (Page[MCPCallLog], error) {
+	limit, beforeID, err := parseLogPagination(q)
+	if err != nil {
+		return Page[MCPCallLog]{}, err
+	}
+	if q.Status != "" && q.Status != "success" && q.Status != "business_error" && q.Status != "internal_error" {
+		return Page[MCPCallLog]{}, domain.Invalid("status", "status 仅支持 success、business_error 或 internal_error")
+	}
+	var where []string
+	var args []any
+	if beforeID > 0 {
+		where = append(where, "id < ?")
+		args = append(args, beforeID)
+	}
+	if q.Tool != "" {
+		where = append(where, "tool = ?")
+		args = append(args, q.Tool)
+	}
+	if q.Status != "" {
+		where = append(where, "status = ?")
+		args = append(args, q.Status)
+	}
+	if q.IP != "" {
+		where = append(where, "ip = ?")
+		args = append(args, q.IP)
+	}
+	stmt := "SELECT id, tool, transport, client_name, client_version, mcp_session_id, request_id, ip, auth_method, status, problem_code, duration_ms, action, target_id, created_concepts, created_at FROM mcp_tool_calls"
+	if len(where) > 0 {
+		stmt += " WHERE " + strings.Join(where, " AND ")
+	}
+	stmt += " ORDER BY id DESC LIMIT ?"
+	args = append(args, limit+1)
+
+	rows, err := s.db.QueryContext(ctx, stmt, args...)
+	if err != nil {
+		return Page[MCPCallLog]{}, err
+	}
+	defer rows.Close()
+	items := []MCPCallLog{}
+	for rows.Next() {
+		var item MCPCallLog
+		var concepts string
+		var ts int64
+		if err := rows.Scan(&item.ID, &item.Tool, &item.Transport, &item.ClientName, &item.ClientVersion, &item.MCPSessionID, &item.RequestID, &item.IP, &item.AuthMethod, &item.Status, &item.ProblemCode, &item.DurationMS, &item.Action, &item.TargetID, &concepts, &ts); err != nil {
+			return Page[MCPCallLog]{}, err
+		}
+		if err := json.Unmarshal([]byte(concepts), &item.CreatedConcepts); err != nil {
+			return Page[MCPCallLog]{}, err
+		}
+		item.CreatedAt = formatUnix(ts)
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return Page[MCPCallLog]{}, err
+	}
+	out := Page[MCPCallLog]{Items: items}
+	if len(items) > limit {
+		out.Items = items[:limit]
+		out.NextCursor = encodeIDCursor(out.Items[limit-1].ID)
+	}
+	return out, nil
 }
 
 // PruneAccessLogs 清理超过保留天数或超过容量上限的访问记录。

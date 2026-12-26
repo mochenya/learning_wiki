@@ -12,7 +12,7 @@
 | **常驻 / 公网反代模式** | `learningwiki mcp http` 且 `[web] enabled = true` | `POST /api/v1/auth/login` 验证 `LEARNINGWIKI_TOKEN` 换取 Cookie（可热开启匿名只读） | 默认与 `learningwiki.db` 同目录 | **不注册（404）** |
 
 核心边界：
-- **独立运行态库 `web.db`**：存储有状态会话（`web_sessions`）、热更新站点设置（`web_settings`）、MCP OAuth 覆盖（`oauth_settings`）、安全审计（`auth_events`）与访问记录（`web_access_logs`），权限 `0600`、WAL 模式。与 `learningwiki.db` 完全分离，避免与 MCP 写入争抢写锁，也不会混入 `learningwiki backup` 备份。
+- **独立运行态库 `web.db`**：存储有状态会话（`web_sessions`）、热更新站点设置（`web_settings`）、MCP OAuth 覆盖（`oauth_settings`）、安全审计（`auth_events`）、访问记录（`web_access_logs`）与脱敏 MCP 工具调用记录（`mcp_tool_calls`），权限 `0600`、WAL 模式。与 `learningwiki.db` 完全分离，避免与 MCP 写入争抢写锁，也不会混入 `learningwiki backup` 备份。
 - **不影响 `/mcp`**：开启匿名访问仅放行 Web 只读 `GET` 接口，`/mcp` 与 `/.well-known/*` 始终保持原有强制鉴权。
 - **跨模式会话隔离**：本机 `/auth/local` 签出的会话指纹为 `local`，公网常驻模式拒绝接受；公网登录会话绑定主 `LEARNINGWIKI_TOKEN` 的不可逆短指纹，更换主密钥后旧会话自动失效。
 
@@ -74,6 +74,7 @@ Web 端使用**有状态 Session + `HttpOnly` Cookie（`lw_session`）**：
 | `PATCH /api/v1/web/settings` | 管理员 | 局部 JSON 对象（拒绝未知键） | 白名单键：`allow_anonymous`、`hide_source_locator`、`robots_disallow`、`session_ttl_days`(1..90)、`site_title`(1..80)、`site_subtitle`(0..200)、`access_log_enabled`、`access_log_retention_days`(1..365) |
 | `GET /api/v1/web/logs/access` | 管理员 | `actor`(`anonymous`/`admin`), `ip`, `limit`(1..100), `cursor` | 分页返回 API 访问记录（跳过静态资源、`/api/v1/meta` 及日志查询自身） |
 | `GET /api/v1/web/logs/auth` | 管理员 | `event`, `ip`, `limit`(1..100), `cursor` | 分页返回安全审计事件（`login_ok`、`login_fail`、`logout`、`kick`、`settings_updated`） |
+| `GET /api/v1/web/logs/mcp` | 管理员 | `tool`, `status`, `ip`, `limit`(1..100), `cursor` | 分页返回脱敏 MCP 工具调用记录，包含客户端、结果、耗时和写入动作，不包含工具参数或学习正文 |
 
 #### MCP OAuth 管理
 

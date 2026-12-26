@@ -18,6 +18,13 @@ type mcpRequestMetaKey struct{}
 type mcpRequestMeta struct {
 	authMethod   string
 	rejectReason string
+	transport    string
+	ip           string
+}
+
+func mcpRequestMetaFromContext(ctx context.Context) *mcpRequestMeta {
+	meta, _ := ctx.Value(mcpRequestMetaKey{}).(*mcpRequestMeta)
+	return meta
 }
 
 func setMCPAuthMethod(ctx context.Context, method string) {
@@ -103,7 +110,7 @@ func mcpAccessLogMiddleware(logger *slog.Logger, trusted []netip.Prefix, next ht
 		reqID := httpx.RequestID(r, trustedPeer)
 		w.Header().Set("X-Request-Id", reqID)
 
-		meta := &mcpRequestMeta{}
+		meta := &mcpRequestMeta{transport: "streamable_http", ip: ip}
 		ctx := logging.WithRequestID(r.Context(), reqID)
 		ctx = context.WithValue(ctx, mcpRequestMetaKey{}, meta)
 

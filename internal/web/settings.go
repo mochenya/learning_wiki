@@ -30,6 +30,20 @@ type ListAccessLogsOutput struct {
 	Body webstate.Page[webstate.AccessLog]
 }
 
+// ListMCPCallsInput 定义 MCP 工具调用分页与过滤参数。
+type ListMCPCallsInput struct {
+	Tool   string `query:"tool" doc:"MCP 工具名过滤"`
+	Status string `query:"status" enum:"success,business_error,internal_error" doc:"调用结果过滤"`
+	IP     string `query:"ip" doc:"按客户端真实 IP 过滤"`
+	Limit  int    `query:"limit" minimum:"1" maximum:"100" doc:"每页条数（默认 20，上限 100）"`
+	Cursor string `query:"cursor" doc:"上一页返回的 next_cursor"`
+}
+
+// ListMCPCallsOutput 包装 MCP 工具调用分页响应。
+type ListMCPCallsOutput struct {
+	Body webstate.Page[webstate.MCPCallLog]
+}
+
 // ListAuthEventsInput 定义安全审计事件分页查询参数。
 type ListAuthEventsInput struct {
 	Event  string `query:"event" enum:"login_ok,login_fail,logout,kick,settings_updated" doc:"事件类型过滤（login_ok、login_fail、logout、kick、settings_updated）"`
@@ -90,4 +104,18 @@ func (h *Handler) opListAuthEvents(ctx context.Context, input *ListAuthEventsInp
 		return nil, h.toHumaError(ctx, err)
 	}
 	return &ListAuthEventsOutput{Body: page}, nil
+}
+
+func (h *Handler) opListMCPCalls(ctx context.Context, input *ListMCPCallsInput) (*ListMCPCallsOutput, error) {
+	page, err := h.state.ListMCPCalls(ctx, webstate.LogQuery{
+		Tool:   strings.TrimSpace(input.Tool),
+		Status: strings.TrimSpace(input.Status),
+		IP:     strings.TrimSpace(input.IP),
+		Limit:  input.Limit,
+		Cursor: strings.TrimSpace(input.Cursor),
+	})
+	if err != nil {
+		return nil, h.toHumaError(ctx, err)
+	}
+	return &ListMCPCallsOutput{Body: page}, nil
 }

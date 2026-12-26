@@ -673,6 +673,104 @@
         ],
         "type": "object"
       },
+      "MCPCallLog": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "写入工具实际动作",
+            "enum": [
+              "created",
+              "updated",
+              "unchanged"
+            ],
+            "type": "string"
+          },
+          "auth_method": {
+            "description": "鉴权方式",
+            "type": "string"
+          },
+          "client_name": {
+            "description": "MCP 客户端名称",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "MCP 客户端版本",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "调用时间（RFC3339）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_concepts": {
+            "description": "联合创建的概念 ID",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "duration_ms": {
+            "description": "调用耗时（毫秒）",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "自增调用记录序号",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ip": {
+            "description": "客户端真实 IP（可用时）",
+            "type": "string"
+          },
+          "mcp_session_id": {
+            "description": "MCP 协议会话 ID",
+            "type": "string"
+          },
+          "problem_code": {
+            "description": "业务错误码",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "关联的 HTTP 请求 ID",
+            "type": "string"
+          },
+          "status": {
+            "description": "调用结果",
+            "enum": [
+              "success",
+              "business_error",
+              "internal_error"
+            ],
+            "type": "string"
+          },
+          "target_id": {
+            "description": "写入工具的目标记录 ID",
+            "type": "string"
+          },
+          "tool": {
+            "description": "调用的 MCP 工具名",
+            "type": "string"
+          },
+          "transport": {
+            "description": "调用传输方式",
+            "enum": [
+              "streamable_http",
+              "stdio"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tool",
+          "transport",
+          "status",
+          "duration_ms",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "MetaBody": {
         "additionalProperties": false,
         "properties": {
@@ -1019,6 +1117,26 @@
             "description": "当前页数据列表",
             "items": {
               "$ref": "#/components/schemas/DoubtSummary"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "下一页不透明游标，末页时省略",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PageMCPCallLog": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "当前页日志条目",
+            "items": {
+              "$ref": "#/components/schemas/MCPCallLog"
             },
             "type": "array"
           },
@@ -3847,6 +3965,128 @@
           }
         },
         "summary": "分页查看安全审计事件",
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
+    "/api/v1/web/logs/mcp": {
+      "get": {
+        "description": "仅管理员可访问；只保存工具名、客户端、结果、耗时和写入动作等脱敏元数据，不保存工具参数或学习正文。",
+        "operationId": "list-mcp-tool-calls",
+        "parameters": [
+          {
+            "description": "MCP 工具名过滤",
+            "explode": false,
+            "in": "query",
+            "name": "tool",
+            "schema": {
+              "description": "MCP 工具名过滤",
+              "type": "string"
+            }
+          },
+          {
+            "description": "调用结果过滤",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "调用结果过滤",
+              "enum": [
+                "success",
+                "business_error",
+                "internal_error"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "按客户端真实 IP 过滤",
+            "explode": false,
+            "in": "query",
+            "name": "ip",
+            "schema": {
+              "description": "按客户端真实 IP 过滤",
+              "type": "string"
+            }
+          },
+          {
+            "description": "每页条数（默认 20，上限 100）",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "每页条数（默认 20，上限 100）",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "上一页返回的 next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "上一页返回的 next_cursor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageMCPCallLog"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "分页查看 MCP 工具调用记录",
         "tags": [
           "Audit"
         ]

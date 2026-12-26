@@ -176,7 +176,7 @@ level = "info"
 format = "json"
 ```
 
-可用 `[storage]` 下的 `path` 覆盖数据库路径；Web 会话、热更新站点设置和访问记录独立存放在同目录的 `web.db`（也可用 `[web] state_path` 自定义）。常驻服务的运行日志统一输出到 `stderr`（包含启停生命周期、`/mcp` 与 `/api/v1/*` 访问摘要、脱敏后的鉴权失败分类原因、panic 恢复与未预期内部错误），绝不写入 `stdout` 或打印凭据与学习正文；`mcp stdio` 模式默认仅输出 `error` 级别日志，排障时可用 `LEARNINGWIKI_LOG_LEVEL=debug` 临时提升级别。`learningwiki auth generate` 生成一次可复制的 `lw_` 前缀随机凭据，随机部分使用 32 字节安全随机数做 Base64URL 编码。生成不自动修改当前凭据。通过服务环境注入 Token，或改用 `[auth]` 下的 `token_file` 指向受限文件。两种来源互斥，默认读 `LEARNINGWIKI_TOKEN`。配置仅记录变量名或路径。不要把值放入 URL、命令行参数、仓库或日志。
+可用 `[storage]` 下的 `path` 覆盖数据库路径；Web 会话、热更新站点设置、访问记录和脱敏 MCP 工具调用记录独立存放在同目录的 `web.db`（也可用 `[web] state_path` 自定义）。常驻服务的运行日志统一输出到 `stderr`（包含启停生命周期、`/mcp` 与 `/api/v1/*` 访问摘要、脱敏后的鉴权失败分类原因、MCP 工具调用耗时与结果、panic 恢复与未预期内部错误），绝不写入 `stdout` 或打印凭据与学习正文；`mcp stdio` 模式默认仅输出 `error` 级别日志，排障时可用 `LEARNINGWIKI_LOG_LEVEL=debug` 临时提升级别。`learningwiki auth generate` 生成一次可复制的 `lw_` 前缀随机凭据，随机部分使用 32 字节安全随机数做 Base64URL 编码。生成不自动修改当前凭据。通过服务环境注入 Token，或改用 `[auth]` 下的 `token_file` 指向受限文件。两种来源互斥，默认读 `LEARNINGWIKI_TOKEN`。配置仅记录变量名或路径。不要把值放入 URL、命令行参数、仓库或日志。
 
 `learningwiki mcp http` 在 `/mcp` 提供 Streamable HTTP；启用 `[web] enabled = true` 时同时在根路径提供 Web API v1 与站点入口。同时在同一端口提供无鉴权探针：`GET /healthz`（进程存活，不查数据库）与 `GET /readyz`（2 秒超时下检查 `learningwiki.db`，启用 Web 时一并检查 `web.db`，失败返回 `503` 且仅在 `stderr` 记录错误原因，不暴露内部细节）。推荐单机反代链路为
 
@@ -231,7 +231,7 @@ required_scopes = ["wiki"]
 
 Web 配置整体覆盖文件默认值，包含显式关闭的状态。常驻服务启动时即使关闭 Web 界面也会打开 `web.db` 并读取覆盖。文件本身仍须通过启动校验。启动时授权服务器不可用且已配置 Web 和静态令牌时，服务仅接受静态令牌。修复后重新应用配置或重启以恢复 OAuth。
 
-**升级与备份**  Web 状态库自动升级到版本 3。每个独立实例请使用独立的 `web.state_path`。`learningwiki backup` 只备份学习库，升级前请停止访问该状态库的进程，单独备份 `web.db` 和配置文件，妥善保护其中的会话和授权策略。丢失或更换状态库可能重新启用文件中的旧策略。回退旧版本时同时恢复升级前的状态库。
+**升级与备份**  Web 状态库自动升级到版本 4。每个独立实例请使用独立的 `web.state_path`。`learningwiki backup` 只备份学习库，升级前请停止访问该状态库的进程，单独备份 `web.db` 和配置文件，妥善保护其中的会话、授权策略和 MCP 调用记录。丢失或更换状态库可能重新启用文件中的旧策略。回退旧版本时同时恢复升级前的状态库。
 
 ### 个人电脑
 

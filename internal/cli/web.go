@@ -91,7 +91,6 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 	if err != nil {
 		return err
 	}
-	mcpServer := transport.ServerWithLogger(service, rootLogger.With("component", "mcp"))
 	statePath, err := cfg.WebStatePath()
 	if err != nil {
 		return err
@@ -101,6 +100,8 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 		return fmt.Errorf("打开 Web 状态库失败: %w", err)
 	}
 	defer func() { _ = state.Close() }()
+
+	mcpServer := transport.ServerWithLoggerAndRecorder(service, rootLogger.With("component", "mcp"), state)
 
 	manager, err := transport.NewOAuthManager(ctx, state, cfg.Auth.OAuth)
 	if err != nil {

@@ -18,6 +18,7 @@ func TestWebMigrationPreservesDevice(t *testing.T) {
 	}
 	legacy := schema
 	legacy.Migrations = fstest.MapFS{"migrations/001.sql": {Data: data}}
+	legacy.Tables = []string{"web_sessions", "web_settings", "auth_events", "web_access_logs"}
 	db, err := legacy.Open(t.Context(), path, true)
 	if err != nil {
 		t.Fatal(err)

@@ -127,6 +127,16 @@ func (h *Handler) registerAuthAndAdminRoutes(publicGroup, adminGroup, localGroup
 		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusUnprocessableEntity},
 	}, h.opListAuthEvents)
 
+	huma.Register(adminGroup, huma.Operation{
+		OperationID: "list-mcp-tool-calls",
+		Method:      http.MethodGet,
+		Path:        "/web/logs/mcp",
+		Summary:     "分页查看 MCP 工具调用记录",
+		Description: "仅管理员可访问；只保存工具名、客户端、结果、耗时和写入动作等脱敏元数据，不保存工具参数或学习正文。",
+		Tags:        []string{"Audit"},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusUnprocessableEntity},
+	}, h.opListMCPCalls)
+
 	if localGroup != nil {
 		huma.Register(localGroup, huma.Operation{
 			OperationID: "get-local-config",
