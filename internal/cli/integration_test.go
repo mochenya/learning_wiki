@@ -52,9 +52,15 @@ func TestEntrypoints(t *testing.T) {
 		if err := Run(ctx, append([]string{"--json"}, args...), nil, &out, &diag); err != nil {
 			t.Fatalf("%v: %s", args, diag.String())
 		}
+		// 与 MCP SDK 的 StructuredContent 一致，保留 JSON 数字的原始精度。
+		decoder := json.NewDecoder(&out)
+		decoder.UseNumber()
 		var v any
-		if err := json.Unmarshal(out.Bytes(), &v); err != nil {
+		if err := decoder.Decode(&v); err != nil {
 			t.Fatal(err)
+		}
+		if err := decoder.Decode(new(any)); err != io.EOF {
+			t.Fatalf("%v: 期望只输出一个 JSON 值，后续解码结果为 %v", args, err)
 		}
 		return v
 	}
