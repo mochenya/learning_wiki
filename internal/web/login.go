@@ -21,6 +21,7 @@ type MetaBody struct {
 	ReadOnly        bool   `json:"read_only" doc:"为 true 表示处于匿名只读态（未登录且已开启匿名访问）"`
 	AllowAnonymous  bool   `json:"allow_anonymous" doc:"站点当前是否允许匿名只读访问"`
 	CanLogin        bool   `json:"can_login" doc:"服务端是否已配置静态密钥以支持 POST /api/v1/auth/login"`
+	CanManageOAuth  bool   `json:"can_manage_oauth" doc:"已登录且允许管理常驻 MCP 服务的 OAuth 配置"`
 	CanManageConfig bool   `json:"can_manage_config" doc:"仅本机回环模式且已登录时为 true，前端据此显示本机配置管理页"`
 	SiteTitle       string `json:"site_title" doc:"站点展示标题"`
 	SiteSubtitle    string `json:"site_subtitle" doc:"站点副标题"`
@@ -106,6 +107,7 @@ func (h *Handler) opMeta(ctx context.Context, _ *struct{}) (*MetaOutput, error) 
 		ReadOnly:        !ai.Authenticated && ai.Settings.AllowAnonymous,
 		AllowAnonymous:  ai.Settings.AllowAnonymous,
 		CanLogin:        h.opts.StaticToken != "",
+		CanManageOAuth:  ai.Authenticated && h.opts.OAuthManager != nil && h.opts.StaticToken != "",
 		CanManageConfig: ai.Authenticated && h.opts.LocalMode && h.opts.LocalAdmin != nil,
 		SiteTitle:       ai.Settings.SiteTitle,
 		SiteSubtitle:    ai.Settings.SiteSubtitle,

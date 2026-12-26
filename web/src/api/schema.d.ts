@@ -364,6 +364,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/web/oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取 MCP OAuth 配置
+         * @description 返回配置来源、版本与公钥缓存状态。
+         */
+        get: operations["get-oauth"];
+        /**
+         * 保存并应用 MCP OAuth 配置
+         * @description 复核密钥后按版本替换整组配置，失败保留当前鉴权。
+         */
+        put: operations["save-oauth"];
+        post?: never;
+        /**
+         * 恢复 MCP OAuth 文件配置
+         * @description 复核密钥并重新验证启动时读取的文件配置，成功后清除覆盖。
+         */
+        delete: operations["reset-oauth"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/web/oauth/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 测试 MCP OAuth 连接
+         * @description 按启用状态测试草稿，手动指定公钥地址时跳过发现，不保存。
+         */
+        post: operations["probe-oauth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/web/settings": {
         parameters: {
             query?: never;
@@ -672,6 +720,8 @@ export interface components {
             can_login: boolean;
             /** @description 仅本机回环模式且已登录时为 true，前端据此显示本机配置管理页 */
             can_manage_config: boolean;
+            /** @description 已登录且允许管理常驻 MCP 服务的 OAuth 配置 */
+            can_manage_oauth: boolean;
             /**
              * @description 当前后端数据模式（local 或 remote），仅管理员登录后返回
              * @enum {string}
@@ -686,6 +736,15 @@ export interface components {
             /** @description 程序构建版本，仅管理员登录后返回 */
             version?: string;
         };
+        OAuthCheck: {
+            /** Format: int64 */
+            duration_ms: number;
+            message?: string;
+            /** @enum {string} */
+            name: "config" | "discovery" | "jwks" | "keys";
+            /** @enum {string} */
+            status: "passed" | "failed" | "skipped";
+        };
         OAuthConfig: {
             /** @description 允许访问本知识库的个人账号 sub 白名单 */
             allowed_subjects?: string[];
@@ -697,6 +756,53 @@ export interface components {
             jwks_url?: string;
             /** @description 可选 JWT 必须包含的 scope 列表 */
             required_scopes?: string[];
+        };
+        OAuthProbe: {
+            checks: components["schemas"]["OAuthCheck"][];
+            /** Format: int64 */
+            duration_ms: number;
+            /** Format: int64 */
+            key_count: number;
+            ok: boolean;
+            resolved_jwks_url?: string;
+        };
+        OAuthReplacement: {
+            /** @description 启用时至少一个用户标识 */
+            allowed_subjects?: string[];
+            /** @description 关闭后其余配置仍会保存 */
+            enabled: boolean;
+            issuer?: string;
+            /** @description 留空自动发现 */
+            jwks_url?: string;
+            /** @description 令牌必须同时包含的权限 */
+            required_scopes?: string[];
+        };
+        OAuthSnapshot: {
+            config: components["schemas"]["OAuthConfig"];
+            public_url: string;
+            /**
+             * Format: int64
+             * @description 写入或恢复时必须提供该版本
+             */
+            revision: number;
+            /** @enum {string} */
+            source: "file" | "web";
+            static_token_enabled: boolean;
+            status: components["schemas"]["OAuthStatus"];
+        };
+        OAuthStatus: {
+            /** Format: int64 */
+            key_count: number;
+            /** Format: date-time */
+            last_refresh_at?: string;
+            resolved_jwks_url?: string;
+            /** @enum {string} */
+            state: "disabled" | "ready" | "degraded" | "unavailable";
+        };
+        OauthSaveInputBody: {
+            config: components["schemas"]["OAuthReplacement"];
+            /** Format: int64 */
+            revision: number;
         };
         PageAccessLog: {
             /** @description 当前页日志条目 */
@@ -2501,6 +2607,309 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSnapshot"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "save-oauth": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 再次确认管理员访问密钥 */
+                "X-Admin-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OauthSaveInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSnapshot"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "reset-oauth": {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header: {
+                /** @description 再次确认管理员访问密钥 */
+                "X-Admin-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSnapshot"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "probe-oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthProbe"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

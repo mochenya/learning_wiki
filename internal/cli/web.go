@@ -92,12 +92,6 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 		return err
 	}
 	mcpServer := transport.ServerWithLogger(service, rootLogger.With("component", "mcp"))
-	if !cfg.Web.Enabled {
-		return transport.ServeHTTPWithOptions(ctx, cfg, mcpServer, transport.ServeOptions{
-			ReadyCheck: db.Ping,
-			Logger:     rootLogger,
-		})
-	}
 	statePath, err := cfg.WebStatePath()
 	if err != nil {
 		return err
@@ -108,6 +102,14 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 	}
 	defer func() { _ = state.Close() }()
 
+	manager, err := transport.NewOAuthManager(ctx, state, cfg.Auth.OAuth)
+	if err != nil {
+		return err
+	}
+	cfg.Auth.OAuth = manager.Current().Config
+	if !cfg.Web.Enabled {
+		return transport.ServeHTTPWithOptions(ctx, cfg, mcpServer, transport.ServeOptions{OAuthManager: manager, ReadyCheck: db.Ping, Logger: rootLogger})
+	}
 	proxies, err := cfg.ParseTrustedProxies()
 	if err != nil {
 		return err
@@ -117,6 +119,7 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 		return err
 	}
 	webHandler, err := web.NewHandler(web.Options{
+		OAuthManager:      manager,
 		Caller:            service,
 		State:             state,
 		Mode:              cfg.Mode,
@@ -142,9 +145,10 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 		return nil
 	}
 	return transport.ServeHTTPWithOptions(ctx, cfg, mcpServer, transport.ServeOptions{
-		WebHandler: webHandler,
-		ReadyCheck: readyCheck,
-		Logger:     rootLogger,
+		OAuthManager: manager,
+		WebHandler:   webHandler,
+		ReadyCheck:   readyCheck,
+		Logger:       rootLogger,
 	})
 }
 

@@ -14,7 +14,7 @@
 
 ### 变更
 
-- 学习库与 Web 状态库打开时校验各自的标志表与迁移顺序，拒绝混用路径。已有表结构和版本号保持不变。
+- 学习库与 Web 状态库打开时校验各自的标志表与迁移顺序，拒绝混用路径。此项校验本身不改变表结构。
 - 会话与疑惑列表按上页末项续读，兼容旧版游标。分页时分批加载正文，概念详情直接从关联表统计会话数和共现次数。
 
 ### 安全
@@ -22,6 +22,8 @@
 - 升级 `golang.org/x/net` 至 `v0.64.0`，修复 [GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051)，同步升级 `golang.org/x/crypto` 至 `v0.60.0`。
 
 ### 新增
+
+- 常驻 Web 管理员可测试和热更新 MCP OAuth、查看公钥状态、恢复文件默认值。`web.db` 升级至版本 3，常驻服务关闭 Web 后仍读取覆盖。升级前请[单独备份状态库](docs/usage.md#在-web-中管理-mcp-oauth)。
 
 - 新增基于 Gin + Huma v2 的 Web API v1（`/api/v1/*`）、自动生成的 OpenAPI 3.1（`/openapi.json`、`docs/openapi.json`）与 Scalar 调试页（`/docs`）、标准库 `log/slog` 结构化日志、独立运行态库 `web.db`（有状态会话与设备管理、热更新站点设置、匿名只读开关与来源脱敏、受信任反代真实 IP 审计与访问日志），新增本机 `learningwiki web` 命令并支持在 `learningwiki mcp http` 中按 `[web] enabled = true` 共端口挂载。
 - 新增内嵌单二进制的 Web 前端界面（`web/`：pnpm + Vite + React 19 + TypeScript + Tailwind CSS v4 + TanStack Query/Router + Oxlint/Oxfmt）：提供图版封面登录页（支持密钥登录、设备备注与受控匿名只读入口）、纯左侧导航栏、可交互多父级知识图谱与右侧详情抽屉、学习记录四层详情、疑惑追踪、全局 `⌘K` 搜索、独立安全审计与访问日志页，以及分类站点/设备/本机配置与运维设置页。

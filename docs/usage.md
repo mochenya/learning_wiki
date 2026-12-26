@@ -222,6 +222,17 @@ required_scopes = ["wiki"]
 - **反向代理路径**：除 `/mcp` 外，必须同时把 `/.well-known/oauth-protected-resource`（含 `/mcp` 后缀）转发给 `learningwiki`，该发现端点按 [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html) 公开响应并自带 CORS 头，不应拦截。
 - **校验行为**：`learningwiki` 只接受非对称算法（RS*/PS*/ES*/EdDSA）签名的 JWT，严格校验 JWKS 签名、`iss`、`exp`、`aud`（匹配 `public_url`）、`sub` 白名单与 `required_scopes`。远程 CLI 暂仅支持静态 Token，不在 `remote` 模式启用 OAuth。
 
+#### 在 Web 中管理 MCP OAuth
+
+1. 在 `local` 模式配置 `server.public_url`、静态令牌和 `[web] enabled = true`，启动 `learningwiki mcp http`。使用静态令牌登录，进入「设置 → OAuth 鉴权」。纯 OAuth 服务没有 Web 管理员登录入口。本机 `learningwiki web` 仍编辑文件默认值。
+2. 填写 Issuer 和至少一个允许访问的用户标识（令牌中的 `sub`），按需添加必需权限。点击「测试连接」可验证尚未保存的草稿。手填 JWKS 地址会跳过授权服务器发现，只测试指定的公钥集。在线配置仅支持公网 HTTPS，禁止重定向，内网身份提供商请用文件配置。
+3. 打开启用开关，点击「保存并应用」，再次输入管理员访问密钥。新请求立即使用新策略，已在处理的请求继续使用原策略。测试只覆盖服务端发现与验签公钥加载，仍需用真实客户端验证外部反代、令牌受众和权限。
+4. 关闭后保存可保留表单内容。选择「恢复使用配置文件」会重新校验并应用**本次进程启动时**读取的整组 `[auth.oauth]`。手工改动文件需重启后才能读取。保存或恢复失败时保留原策略。
+
+Web 配置整体覆盖文件默认值，包含显式关闭的状态。常驻服务启动时即使关闭 Web 界面也会打开 `web.db` 并读取覆盖。文件本身仍须通过启动校验。启动时授权服务器不可用且已配置 Web 和静态令牌时，服务仅接受静态令牌。修复后重新应用配置或重启以恢复 OAuth。
+
+**升级与备份**  Web 状态库自动升级到版本 3。每个独立实例请使用独立的 `web.state_path`。`learningwiki backup` 只备份学习库，升级前请停止访问该状态库的进程，单独备份 `web.db` 和配置文件，妥善保护其中的会话和授权策略。丢失或更换状态库可能重新启用文件中的旧策略。回退旧版本时同时恢复升级前的状态库。
+
 ### 个人电脑
 
 在本机的配置文件里选择远程模式

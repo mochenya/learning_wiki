@@ -692,6 +692,10 @@
             "description": "仅本机回环模式且已登录时为 true，前端据此显示本机配置管理页",
             "type": "boolean"
           },
+          "can_manage_oauth": {
+            "description": "已登录且允许管理常驻 MCP 服务的 OAuth 配置",
+            "type": "boolean"
+          },
           "mode": {
             "description": "当前后端数据模式（local 或 remote），仅管理员登录后返回",
             "enum": [
@@ -722,9 +726,45 @@
           "read_only",
           "allow_anonymous",
           "can_login",
+          "can_manage_oauth",
           "can_manage_config",
           "site_title",
           "site_subtitle"
+        ],
+        "type": "object"
+      },
+      "OAuthCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "config",
+              "discovery",
+              "jwks",
+              "keys"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "duration_ms"
         ],
         "type": "object"
       },
@@ -758,6 +798,158 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "OAuthProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/OAuthCheck"
+            },
+            "type": "array"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "resolved_jwks_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "checks",
+          "key_count",
+          "duration_ms"
+        ],
+        "type": "object"
+      },
+      "OAuthReplacement": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_subjects": {
+            "description": "启用时至少一个用户标识",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "description": "关闭后其余配置仍会保存",
+            "type": "boolean"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "jwks_url": {
+            "description": "留空自动发现",
+            "type": "string"
+          },
+          "required_scopes": {
+            "description": "令牌必须同时包含的权限",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "OAuthSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/OAuthConfig"
+          },
+          "public_url": {
+            "type": "string"
+          },
+          "revision": {
+            "description": "写入或恢复时必须提供该版本",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "file",
+              "web"
+            ],
+            "type": "string"
+          },
+          "static_token_enabled": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OAuthStatus"
+          }
+        },
+        "required": [
+          "config",
+          "revision",
+          "source",
+          "public_url",
+          "static_token_enabled",
+          "status"
+        ],
+        "type": "object"
+      },
+      "OAuthStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "key_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_refresh_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "resolved_jwks_url": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "disabled",
+              "ready",
+              "degraded",
+              "unavailable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "key_count"
+        ],
+        "type": "object"
+      },
+      "OauthSaveInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/OAuthReplacement"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "config"
+        ],
         "type": "object"
       },
       "PageAccessLog": {
@@ -3657,6 +3849,375 @@
         "summary": "分页查看安全审计事件",
         "tags": [
           "Audit"
+        ]
+      }
+    },
+    "/api/v1/web/oauth": {
+      "delete": {
+        "description": "复核密钥并重新验证启动时读取的文件配置，成功后清除覆盖。",
+        "operationId": "reset-oauth",
+        "parameters": [
+          {
+            "description": "再次确认管理员访问密钥",
+            "in": "header",
+            "name": "X-Admin-Token",
+            "required": true,
+            "schema": {
+              "description": "再次确认管理员访问密钥",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "恢复 MCP OAuth 文件配置",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "get": {
+        "description": "返回配置来源、版本与公钥缓存状态。",
+        "operationId": "get-oauth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "读取 MCP OAuth 配置",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "put": {
+        "description": "复核密钥后按版本替换整组配置，失败保留当前鉴权。",
+        "operationId": "save-oauth",
+        "parameters": [
+          {
+            "description": "再次确认管理员访问密钥",
+            "in": "header",
+            "name": "X-Admin-Token",
+            "required": true,
+            "schema": {
+              "description": "再次确认管理员访问密钥",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OauthSaveInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "保存并应用 MCP OAuth 配置",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/web/oauth/test": {
+      "post": {
+        "description": "按启用状态测试草稿，手动指定公钥地址时跳过发现，不保存。",
+        "operationId": "probe-oauth",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthProbe"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "测试 MCP OAuth 连接",
+        "tags": [
+          "Settings"
         ]
       }
     },

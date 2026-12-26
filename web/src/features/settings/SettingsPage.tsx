@@ -35,8 +35,9 @@ import {
   type LocalConfigModel,
   type WebSettings,
 } from './queries';
+import { OAuthSettingsSection } from './oauth/OAuthSettingsSection';
 
-type SettingsSection = 'site' | 'devices' | 'local';
+type SettingsSection = 'oauth' | 'site' | 'devices' | 'local';
 
 /**
  * 站点与系统设置页（/settings）。
@@ -53,6 +54,7 @@ export function SettingsPage() {
   const sections: { id: SettingsSection; label: string }[] = [
     { id: 'site', label: '站点与访问' },
     { id: 'devices', label: '登录设备' },
+    ...(meta?.can_manage_oauth ? [{ id: 'oauth' as const, label: 'OAuth 鉴权' }] : []),
     ...(canManageLocal ? [{ id: 'local' as const, label: '本机配置与维护' }] : []),
   ];
 
@@ -91,6 +93,9 @@ export function SettingsPage() {
           <div className="min-w-0">
             {effectiveSection === 'site' ? <SiteSettingsSection /> : null}
             {effectiveSection === 'devices' ? <DevicesSection /> : null}
+            {effectiveSection === 'oauth' && meta?.can_manage_oauth ? (
+              <OAuthSettingsSection />
+            ) : null}
             {effectiveSection === 'local' && meta ? <LocalAdminSection meta={meta} /> : null}
           </div>
         </div>
@@ -704,15 +709,13 @@ function LocalConfigForm({
       auth: omitUndefined({
         token_env: authSource === 'env' ? draft.auth?.token_env?.trim() || undefined : undefined,
         token_file: authSource === 'file' ? draft.auth?.token_file?.trim() || undefined : undefined,
-        oauth: draft.auth?.oauth?.enabled
-          ? omitUndefined({
-              enabled: true,
-              issuer: draft.auth.oauth.issuer?.trim() || undefined,
-              jwks_url: draft.auth.oauth.jwks_url?.trim() || undefined,
-              allowed_subjects: allowedSubjects.length > 0 ? allowedSubjects : undefined,
-              required_scopes: requiredScopes.length > 0 ? requiredScopes : undefined,
-            })
-          : { enabled: false },
+        oauth: omitUndefined({
+          enabled: Boolean(draft.auth?.oauth?.enabled),
+          issuer: draft.auth?.oauth?.issuer?.trim() || undefined,
+          jwks_url: draft.auth?.oauth?.jwks_url?.trim() || undefined,
+          allowed_subjects: allowedSubjects.length > 0 ? allowedSubjects : undefined,
+          required_scopes: requiredScopes.length > 0 ? requiredScopes : undefined,
+        }),
       }),
       web: omitUndefined({
         enabled: Boolean(draft.web?.enabled),
@@ -1011,8 +1014,8 @@ function LocalConfigForm({
             </div>
 
             <SettingToggleRow
-              title="启用 OAuth 登录鉴权"
-              description="用于支持通过外部身份提供商接入远程服务"
+              title="启用 MCP OAuth 鉴权"
+              description="这里修改文件默认值。常驻服务优先使用 Web 管理员保存的 OAuth 配置。"
               checked={Boolean(draft.auth?.oauth?.enabled)}
               onCheckedChange={(checked) =>
                 setDraft({

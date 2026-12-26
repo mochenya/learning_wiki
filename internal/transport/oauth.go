@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MicahParks/jwkset"
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -54,39 +54,59 @@ type jwtVerifier struct {
 	issuer          string
 	resource        string
 	allowedSubjects map[string]struct{}
+	keys            *signingKeys
 	kf              keyfunc.Keyfunc
 	logger          *slog.Logger
 }
 
-func newJWTVerifier(ctx context.Context, publicURL string, oauthCfg config.OAuthConfig, client *http.Client, logger *slog.Logger) (*jwtVerifier, error) {
+func newJWTVerifier(ctx context.Context, publicURL string, oauthCfg config.OAuthConfig, client *http.Client, logger *slog.Logger, probe *OAuthProbe) (*jwtVerifier, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
+	start := time.Now()
 	jwksURL := oauthCfg.JWKSURL
 	if jwksURL == "" {
 		meta, err := auth.GetAuthServerMetadata(ctx, oauthCfg.Issuer, client)
-		if err != nil {
-			return nil, fmt.Errorf("获取 OAuth 授权服务器元数据失败: %w", err)
-		}
-		if meta == nil || strings.TrimSpace(meta.JWKSURI) == "" {
-			return nil, errors.New("无法从授权服务器元数据发现 jwks_uri，请显式配置 auth.oauth.jwks_url")
-		}
-		if meta.Issuer != "" && meta.Issuer != oauthCfg.Issuer {
-			return nil, fmt.Errorf("授权服务器元数据 issuer (%s) 与配置 (%s) 不一致", meta.Issuer, oauthCfg.Issuer)
-		}
-		if err := validateJWKSURL(meta.JWKSURI); err != nil {
-			return nil, fmt.Errorf("授权服务器返回的 jwks_uri 无效: %w", err)
+		if err != nil || meta == nil || meta.Issuer != oauthCfg.Issuer || validateJWKSURL(meta.JWKSURI) != nil {
+			msg := "无法发现公钥地址，请检查 Issuer 与授权服务器元数据"
+			probe.step("discovery", "failed", msg, start)
+			return nil, errors.New(msg)
 		}
 		jwksURL = meta.JWKSURI
+		probe.step("discovery", "passed", "元数据与 Issuer 一致", start)
+	} else {
+		probe.step("discovery", "skipped", "使用指定的公钥地址", start)
 	}
-	kf, err := keyfunc.NewDefaultOverrideCtx(ctx, []string{jwksURL}, keyfunc.Override{
-		Client:            client,
-		HTTPTimeout:       10 * time.Second,
-		RefreshInterval:   time.Hour,
+	probe.Resolved = jwksURL
+	start = time.Now()
+	keys := &signingKeys{Storage: jwkset.NewMemoryStorage(), status: OAuthStatus{State: "unavailable", Resolved: jwksURL}}
+	store, err := jwkset.NewStorageFromHTTP(jwksURL, jwkset.HTTPClientStorageOptions{
+		Client: client, Ctx: ctx, Storage: keys, HTTPTimeout: 10 * time.Second,
+		RefreshInterval: time.Hour, RefreshErrorHandler: keys.failed,
+	})
+	if err != nil && !errors.Is(err, errNoSigningKeys) {
+		msg := "无法获取或解析 JWKS，请检查公钥地址与网络连接"
+		probe.step("jwks", "failed", msg, start)
+		return nil, errors.New(msg)
+	}
+	probe.step("jwks", "passed", "", start)
+	if err != nil {
+		probe.step("keys", "failed", errNoSigningKeys.Error(), time.Now())
+		return nil, errNoSigningKeys
+	}
+	probe.KeyCount = keys.snapshot().KeyCount
+	probe.step("keys", "passed", "", time.Now())
+	storage, err := jwkset.NewHTTPClient(jwkset.HTTPClientOptions{
+		HTTPURLs:          map[string]jwkset.Storage{jwksURL: store},
 		RefreshUnknownKID: rate.NewLimiter(rate.Every(5*time.Second), 2),
+		RateLimitWaitMax:  time.Second,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("初始化 OAuth JWKS 失败: %w", err)
+		return nil, err
+	}
+	kf, err := keyfunc.New(keyfunc.Options{Ctx: ctx, Storage: storage})
+	if err != nil {
+		return nil, err
 	}
 	subjects := make(map[string]struct{}, len(oauthCfg.AllowedSubjects))
 	for _, sub := range oauthCfg.AllowedSubjects {
@@ -97,6 +117,7 @@ func newJWTVerifier(ctx context.Context, publicURL string, oauthCfg config.OAuth
 		resource:        publicURL,
 		allowedSubjects: subjects,
 		kf:              kf,
+		keys:            keys,
 		logger:          logger,
 	}, nil
 }

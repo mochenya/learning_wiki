@@ -8,6 +8,7 @@ describe('resolveAccessMode', () => {
     allow_anonymous: false,
     can_login: true,
     can_manage_config: false,
+    can_manage_oauth: false,
     site_title: 'Learning Wiki',
     site_subtitle: '',
   };

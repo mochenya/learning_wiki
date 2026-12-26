@@ -129,7 +129,7 @@ func (c Config) CheckOAuth() error {
 		return errors.New("启用 OAuth 时必须配置至少一个 auth.oauth.allowed_subjects")
 	}
 	for _, sub := range c.Auth.OAuth.AllowedSubjects {
-		if sub == "" {
+		if strings.TrimSpace(sub) == "" {
 			return errors.New("auth.oauth.allowed_subjects 不能包含空值")
 		}
 	}

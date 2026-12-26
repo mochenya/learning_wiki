@@ -27,6 +27,18 @@ func Handler(server *mcp.Server, token string) http.Handler {
 
 // NewHTTPHandler 构建 Streamable HTTP 入口；启用 OAuth 时公开 RFC 9728 元数据并支持与静态 Token 双轨鉴权。
 func NewHTTPHandler(ctx context.Context, server *mcp.Server, opts HTTPOptions) (http.Handler, error) {
+	var v *jwtVerifier
+	if opts.OAuth.Enabled {
+		var err error
+		v, err = newJWTVerifier(ctx, opts.PublicURL, opts.OAuth, opts.HTTPClient, logging.EnsureContextHandler(opts.Logger).With("component", "oauth"), &OAuthProbe{})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return buildHTTPHandler(server, opts, v)
+}
+
+func buildHTTPHandler(server *mcp.Server, opts HTTPOptions, jwtv *jwtVerifier) (http.Handler, error) {
 	rootLogger := logging.EnsureContextHandler(opts.Logger)
 	mcpLogger := rootLogger.With("component", "mcp")
 	healthLogger := rootLogger.With("component", "health")
@@ -70,11 +82,6 @@ func NewHTTPHandler(ctx context.Context, server *mcp.Server, opts HTTPOptions) (
 	if err != nil {
 		return nil, err
 	}
-	jwtv, err := newJWTVerifier(ctx, opts.PublicURL, opts.OAuth, opts.HTTPClient, rootLogger.With("component", "oauth"))
-	if err != nil {
-		return nil, err
-	}
-
 	prm := &oauthex.ProtectedResourceMetadata{
 		Resource:               opts.PublicURL,
 		AuthorizationServers:   []string{opts.OAuth.Issuer},
@@ -108,9 +115,10 @@ func NewHTTPHandler(ctx context.Context, server *mcp.Server, opts HTTPOptions) (
 
 // ServeOptions 汇总常驻 HTTP 服务的可选 Web 入口、就绪检查与结构化日志器。
 type ServeOptions struct {
-	WebHandler http.Handler
-	ReadyCheck func(context.Context) error
-	Logger     *slog.Logger
+	OAuthManager *OAuthManager
+	WebHandler   http.Handler
+	ReadyCheck   func(context.Context) error
+	Logger       *slog.Logger
 }
 
 // ServeHTTP 校验配置后启动常驻服务，取消上下文时等待在途请求结束。
@@ -147,7 +155,7 @@ func ServeHTTPWithOptions(ctx context.Context, c config.Config, server *mcp.Serv
 
 	handlerCtx, cancelHandler := context.WithCancel(ctx)
 	defer cancelHandler()
-	handler, err := NewHTTPHandler(handlerCtx, server, HTTPOptions{
+	options := HTTPOptions{
 		StaticToken:    token,
 		PublicURL:      c.Server.PublicURL,
 		OAuth:          c.Auth.OAuth,
@@ -155,7 +163,14 @@ func ServeHTTPWithOptions(ctx context.Context, c config.Config, server *mcp.Serv
 		ReadyCheck:     opts.ReadyCheck,
 		TrustedProxies: proxies,
 		Logger:         rootLogger,
-	})
+	}
+	var handler http.Handler
+	if opts.OAuthManager != nil {
+		err = opts.OAuthManager.Start(handlerCtx, server, options)
+		handler = opts.OAuthManager
+	} else {
+		handler, err = NewHTTPHandler(handlerCtx, server, options)
+	}
 	if err != nil {
 		return err
 	}

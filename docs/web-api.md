@@ -12,7 +12,7 @@
 | **常驻 / 公网反代模式** | `learningwiki mcp http` 且 `[web] enabled = true` | `POST /api/v1/auth/login` 验证 `LEARNINGWIKI_TOKEN` 换取 Cookie（可热开启匿名只读） | 默认与 `learningwiki.db` 同目录 | **不注册（404）** |
 
 核心边界：
-- **独立运行态库 `web.db`**：存储有状态会话（`web_sessions`）、热更新站点设置（`web_settings`）、安全审计（`auth_events`）与访问记录（`web_access_logs`），权限 `0600`、WAL 模式。与 `learningwiki.db` 完全分离，避免与 MCP 写入争抢写锁，也不会混入 `learningwiki backup` 备份。
+- **独立运行态库 `web.db`**：存储有状态会话（`web_sessions`）、热更新站点设置（`web_settings`）、MCP OAuth 覆盖（`oauth_settings`）、安全审计（`auth_events`）与访问记录（`web_access_logs`），权限 `0600`、WAL 模式。与 `learningwiki.db` 完全分离，避免与 MCP 写入争抢写锁，也不会混入 `learningwiki backup` 备份。
 - **不影响 `/mcp`**：开启匿名访问仅放行 Web 只读 `GET` 接口，`/mcp` 与 `/.well-known/*` 始终保持原有强制鉴权。
 - **跨模式会话隔离**：本机 `/auth/local` 签出的会话指纹为 `local`，公网常驻模式拒绝接受；公网登录会话绑定主 `LEARNINGWIKI_TOKEN` 的不可逆短指纹，更换主密钥后旧会话自动失效。
 
@@ -41,7 +41,7 @@ Web 端使用**有状态 Session + `HttpOnly` Cookie（`lw_session`）**：
 
 | 方法与路径 | 权限 | 输入 / 参数 | 成功响应 |
 |---|---|---|---|
-| `GET /api/v1/meta` | 公开 | 无 | `200` `{authenticated, read_only, allow_anonymous, can_login, can_manage_config, site_title, site_subtitle}`（登录后附带 `mode`、`version`） |
+| `GET /api/v1/meta` | 公开 | 无 | `200` `{authenticated, read_only, allow_anonymous, can_login, can_manage_config, can_manage_oauth, site_title, site_subtitle}`（登录后附带 `mode`、`version`） |
 | `GET /auth/local` | 仅本机回环 | `?code=<60秒一次性码>` | `302 /` + `Set-Cookie: lw_session`（用完即毁，复用返回 `403`） |
 | `POST /api/v1/auth/login` | 公开（5次/分/IP 限流） | `{"token":"lw_...","device_name?":"主力笔记本"}` | `200` `{"session_id":"ws_...","expires_at":"RFC3339"}` + `Set-Cookie`（`device_name` 留空由 UA 自动推导，原始 `user_agent` 独立只读留存） |
 | `POST /api/v1/auth/logout` | 已登录 | 无 | `204`（服务端删行 + 下发 `Max-Age=-1` 清 Cookie） |
@@ -74,6 +74,19 @@ Web 端使用**有状态 Session + `HttpOnly` Cookie（`lw_session`）**：
 | `PATCH /api/v1/web/settings` | 管理员 | 局部 JSON 对象（拒绝未知键） | 白名单键：`allow_anonymous`、`hide_source_locator`、`robots_disallow`、`session_ttl_days`(1..90)、`site_title`(1..80)、`site_subtitle`(0..200)、`access_log_enabled`、`access_log_retention_days`(1..365) |
 | `GET /api/v1/web/logs/access` | 管理员 | `actor`(`anonymous`/`admin`), `ip`, `limit`(1..100), `cursor` | 分页返回 API 访问记录（跳过静态资源、`/api/v1/meta` 及日志查询自身） |
 | `GET /api/v1/web/logs/auth` | 管理员 | `event`, `ip`, `limit`(1..100), `cursor` | 分页返回安全审计事件（`login_ok`、`login_fail`、`logout`、`kick`、`settings_updated`） |
+
+#### MCP OAuth 管理
+
+仅常驻服务的已登录管理员具有 `can_manage_oauth`。保存和恢复还需在 `X-Admin-Token` 请求头再次提供管理员访问密钥，反代和日志不得记录该请求头。
+
+| 接口 | 输入 | 行为 |
+|---|---|---|
+| `GET /api/v1/web/oauth` | 无 | 返回整组配置、版本、来源、公开地址、静态令牌是否可用及公钥状态 |
+| `POST /api/v1/web/oauth/test` | OAuth 配置 | 按启用状态测试草稿，不写入。连接失败返回 `200` 和 `ok=false`，按步骤给出结果 |
+| `PUT /api/v1/web/oauth` | `{revision, config}` | 显式传入 `config.enabled`。整组覆盖，启用时先构建验签器 |
+| `DELETE /api/v1/web/oauth` | `?revision=当前版本` | 清除覆盖并恢复进程启动时的文件配置 |
+
+写入成功返回新快照并记录 `settings_updated`。保存和恢复都会递增版本，过期版本返回 `409`。测试、保存和恢复限流，超限返回 `429`。运行状态分为 `disabled`（已关闭）、`ready`（已加载）、`degraded`（刷新失败但有缓存）与 `unavailable`（没有可用签名公钥）。
 
 ### 4. 本机管理接口（仅 `learningwiki web` 回环模式注册）
 
