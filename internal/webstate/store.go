@@ -17,7 +17,7 @@ var migrations embed.FS
 
 var schema = dbutil.Schema{
 	Name: "Web 状态库", Migrations: migrations,
-	Tables: []string{"web_sessions", "web_settings", "auth_events", "web_access_logs", "mcp_tool_calls"},
+	Tables: []string{"web_sessions", "web_settings", "auth_events", "web_access_logs"},
 }
 
 const (
