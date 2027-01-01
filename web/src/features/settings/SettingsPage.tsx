@@ -1,6 +1,6 @@
 import { omitUndefined } from '@/lib/omitUndefined';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   Check,
   ChevronDown,
@@ -37,7 +37,8 @@ import {
 } from './queries';
 import { OAuthSettingsSection } from './oauth/OAuthSettingsSection';
 
-type SettingsSection = 'oauth' | 'site' | 'devices' | 'local';
+import { SystemSection } from './system/SystemSection';
+type SettingsSection = 'system' | 'oauth' | 'site' | 'devices' | 'local';
 
 /**
  * 站点与系统设置页（/settings）。
@@ -45,17 +46,23 @@ type SettingsSection = 'oauth' | 'site' | 'devices' | 'local';
  */
 export function SettingsPage() {
   const { data: meta } = useQuery(metaQueryOptions());
-  const [section, setSection] = useState<SettingsSection>('site');
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  const navigate = useNavigate();
+  const section: SettingsSection =
+    hash === 'system' || hash === 'devices' || hash === 'oauth' || hash === 'local' ? hash : 'site';
 
   const canManageLocal = Boolean(meta?.can_manage_config);
   const effectiveSection: SettingsSection =
-    section === 'local' && !canManageLocal ? 'site' : section;
+    (section === 'local' && !canManageLocal) || (section === 'oauth' && !meta?.can_manage_oauth)
+      ? 'site'
+      : section;
 
   const sections: { id: SettingsSection; label: string }[] = [
     { id: 'site', label: '站点与访问' },
     { id: 'devices', label: '登录设备' },
     ...(meta?.can_manage_oauth ? [{ id: 'oauth' as const, label: 'OAuth 鉴权' }] : []),
     ...(canManageLocal ? [{ id: 'local' as const, label: '本机配置与维护' }] : []),
+    { id: 'system', label: '关于与更新' },
   ];
 
   return (
@@ -75,7 +82,7 @@ export function SettingsPage() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setSection(item.id)}
+                  onClick={() => void navigate({ to: '/settings', hash: item.id, replace: true })}
                   className={cn(
                     'shrink-0 rounded-xl border px-3.5 py-2.5 text-left text-sm font-medium transition-colors cursor-pointer',
                     active
@@ -91,6 +98,9 @@ export function SettingsPage() {
 
           {/* 右侧设置内容 */}
           <div className="min-w-0">
+            {effectiveSection === 'system' ? (
+              <SystemSection remote={meta?.mode === 'remote'} />
+            ) : null}
             {effectiveSection === 'site' ? <SiteSettingsSection /> : null}
             {effectiveSection === 'devices' ? <DevicesSection /> : null}
             {effectiveSection === 'oauth' && meta?.can_manage_oauth ? (

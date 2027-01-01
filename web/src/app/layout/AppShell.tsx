@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { statusOptions, useAutoCheck } from '@/features/settings/system/queries';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   BookOpen,
@@ -52,6 +54,8 @@ export interface AppShellProps {
  */
 export function AppShell({ meta, children }: AppShellProps) {
   const navigate = useNavigate();
+  useAutoCheck(meta.authenticated);
+  const { data: system } = useQuery({ ...statusOptions, enabled: meta.authenticated });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const logoutMutation = useLogoutMutation();
 
@@ -225,6 +229,21 @@ export function AppShell({ meta, children }: AppShellProps) {
       </nav>
 
       <div className="space-y-2 border-t border-line/80 pt-3">
+        {!isCompact && meta.authenticated && meta.version && (
+          <Link
+            to="/settings"
+            hash="system"
+            className="block truncate px-2 text-xs text-ink-muted hover:text-pine"
+            title={meta.version}
+          >
+            版本 {meta.version}{' '}
+            {system?.restart_required
+              ? ' · 待重启'
+              : system?.phase === 'available'
+                ? ' · 有更新'
+                : ''}
+          </Link>
+        )}
         {!isCompact ? (
           <div className="flex items-center justify-between rounded-[var(--radius-panel)] border border-line/80 bg-surface px-3 py-2 text-xs text-ink-muted">
             <span className="flex items-center gap-2">

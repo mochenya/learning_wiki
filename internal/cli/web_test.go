@@ -159,6 +159,24 @@ func TestWebCLILocalCommandBootstrapFlow(t *testing.T) {
 	if meta["authenticated"] != true || meta["can_manage_config"] != true {
 		t.Fatalf("expected authenticated local admin meta, got %+v", meta)
 	}
+	for _, endpoint := range []string{"info", "update"} {
+		res, err := client.Get(baseURL + "/api/v1/system/" + endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d", endpoint, res.StatusCode)
+		}
+	}
+	res, err := client.Post(baseURL+"/api/v1/system/restart", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("无更新时不应允许重启: %d", res.StatusCode)
+	}
 	// 关闭客户端预建/空闲连接，避免 net/http Shutdown 因 StateNew 宽限期多等 5 秒。
 	client.CloseIdleConnections()
 

@@ -25,8 +25,10 @@ import (
 	"learningwiki/internal/config"
 	"learningwiki/internal/domain"
 	"learningwiki/internal/httpx"
+	"learningwiki/internal/lifecycle"
 	"learningwiki/internal/logging"
 	"learningwiki/internal/transport"
+	"learningwiki/internal/update"
 	"learningwiki/internal/webstate"
 )
 
@@ -55,6 +57,8 @@ type LocalAdmin interface {
 
 // Options 定义 Web HTTP 入口的运行模式、鉴权、日志与安全边界。
 type Options struct {
+	Updates           *update.Manager
+	Life              *lifecycle.Controller
 	OAuthManager      *transport.OAuthManager
 	Caller            app.Caller
 	State             *webstate.Store

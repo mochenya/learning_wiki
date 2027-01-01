@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -19,12 +18,14 @@ import (
 	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
 	"learningwiki/internal/domain"
+	"learningwiki/internal/lifecycle"
 	"learningwiki/internal/sqlite"
 	"learningwiki/internal/transport"
 	"learningwiki/internal/update"
 )
 
 type options struct {
+	life *lifecycle.Controller
 	file string
 	json bool
 }
@@ -32,6 +33,7 @@ type options struct {
 // Run 执行一次命令，结果和诊断信息分别写入 stdout 与 stderr。
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	var opts options
+
 	root := &cobra.Command{Use: "learningwiki", Short: "检索、记录和回顾个人学习经历", SilenceErrors: true, SilenceUsage: true}
 	root.Version = buildinfo.Version
 	root.SetVersionTemplate("{{.Name}} {{.Version}}\n")
@@ -59,7 +61,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			case "to":
 				cmd.Flags().String(f, "", "指定发布版本，例如 0.1.1")
 			case "verbose":
-				cmd.Flags().Bool(f, false, "显示提交、Go 版本和目标平台")
+				cmd.Flags().Bool(f, false, "显示构建时间、提交、Go 版本和目标平台")
 			case "dry-run":
 				cmd.Flags().Bool(f, false, "仅预览，不提交")
 			case "no-open":
@@ -75,6 +77,12 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		groups[def.group].AddCommand(cmd)
 	}
 	err := root.ExecuteContext(ctx)
+	if opts.life != nil {
+		opts.life.Close()
+		if err == nil {
+			err = opts.life.Finish(ctx)
+		}
+	}
 	if err != nil {
 		if opts.json {
 			var p *domain.Problem
@@ -89,7 +97,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return err
 }
 
-func (o options) execute(cmd *cobra.Command, args []string, action string) error {
+func (o *options) execute(cmd *cobra.Command, args []string, action string) error {
 	ctx := cmd.Context()
 	show := func(v any) error { return display(cmd.OutOrStdout(), action, v, o.json) }
 	switch action {
@@ -110,7 +118,7 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 			return show(fmt.Sprintf("当前为开发版 %s，目标发布版 %s，请用原安装方式更新。", result.Current, result.Target))
 		}
 		if result.Updated {
-			return show(fmt.Sprintf("已更新 %s → %s。请重启正在运行的 Learning Wiki MCP 服务。", result.Current, result.Target))
+			return show(fmt.Sprintf("已更新 %s → %s。请重启正在运行的 Learning Wiki Web 和 MCP 服务。", result.Current, result.Target))
 		}
 		if result.Available {
 			return show(fmt.Sprintf("可更新 %s → %s，运行 learningwiki update --to %s", result.Current, result.Target, result.Target))
@@ -121,14 +129,15 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 		if !verbose {
 			return show(buildinfo.Version)
 		}
+		info := buildinfo.Current()
 		if o.json {
-			return show(map[string]string{
-				"version": buildinfo.Version, "commit": buildinfo.Commit,
-				"go_version": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH,
-			})
+			return show(info)
 		}
-		return show(fmt.Sprintf("Learning Wiki %s\nCommit: %s\nGo: %s\nPlatform: %s/%s",
-			buildinfo.Version, buildinfo.Commit, runtime.Version(), runtime.GOOS, runtime.GOARCH))
+		msg := fmt.Sprintf("Learning Wiki %s\nCommit: %s\nGo: %s\nPlatform: %s/%s", info.Version, info.Commit, info.GoVersion, info.OS, info.Arch)
+		if info.BuildTime != "" {
+			msg += "\nBuilt: " + info.BuildTime
+		}
+		return show(msg)
 	case "generate":
 		return show(config.Generate())
 	case "path":
@@ -231,7 +240,8 @@ func (o options) execute(cmd *cobra.Command, args []string, action string) error
 	if action == "web" {
 		listen, _ := cmd.Flags().GetString("listen")
 		noOpen, _ := cmd.Flags().GetBool("no-open")
-		return runWebCommand(ctx, cfg, o.file, backend, localDB, remoteClient, listen, noOpen, cmd.OutOrStdout(), cmd.ErrOrStderr())
+		ctx, o.life = lifecycle.New(ctx)
+		return runWebCommand(ctx, o.life, cfg, o.file, backend, localDB, remoteClient, listen, noOpen, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	}
 	if action == "tree" {
 		all, err := app.ConceptTree(ctx, backend)

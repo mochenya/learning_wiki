@@ -41,7 +41,7 @@ Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/mochen
 
 自更新仅替换由脚本安装、同目录 `.learningwiki-install` 记录路径匹配的程序。源码构建和其他安装方式请按原方式升级。安装和更新会核对同一 Release 的 SHA256 清单并试运行新程序。校验和能发现文件损坏，无法独立验证发布者身份。
 
-涉及数据升级时，请先阅读[备份与恢复](#数据库备份升级与恢复)。更新成功后请重启正在运行的 MCP 服务。更新命令不读取个人配置或数据库，不提供版本回滚或降级。其他命令不会自动检查版本。
+涉及数据升级时，请先阅读[备份与恢复](#数据库备份升级与恢复)。更新成功后请重启正在运行的 Web 和 MCP 服务。更新命令不读取个人配置或数据库，不提供版本回滚或降级。其他命令不会自动检查版本。
 
 Windows 建议先关闭使用同一程序的 MCP 服务。若无法直接替换运行中的文件，更新器会先把旧程序移到同目录的 `.learningwiki-new-*.exe.old`，再放入新程序。第二步失败时尝试恢复旧文件。若中途断电导致正式路径缺失，可在确认来源后把对应旧文件改回 `learningwiki.exe`。成功后若旧文件仍被占用，后台 PowerShell 会重试清理约 30 秒，仍被占用时可能留下临时文件。
 
@@ -68,7 +68,7 @@ make build-all
 |---|---|
 | `learningwiki --version` | 程序名和版本 |
 | `learningwiki version` | 仅版本，加 `--json` 返回 JSON 字符串 |
-| `learningwiki version --verbose` | 版本、提交、Go 版本和目标平台，加 `--json` 返回含 `version`、`commit`、`go_version`、`os`、`arch` 的对象 |
+| `learningwiki version --verbose` | 版本、提交、Go 版本和目标平台，加 `--json` 返回含 `version`、`commit`、`go_version`、`os`、`arch` 的对象，构建时注入时间后另含 `build_time` |
 
 版本查询无需配置或数据库。版本末尾的 `-dirty` 表示构建时工作区有未提交的变化。详见[构建与发布规范](conventions.md#构建与发布)。
 
@@ -278,10 +278,19 @@ learningwiki web
 learningwiki web --listen 127.0.0.1:8766 --no-open
 ```
 
-- 默认绑定 `127.0.0.1:0` 自动分配空闲端口，并在内存中签发 60 秒有效、仅限使用一次的本地登录码（`/auth/local?code=...`），自动拉起默认浏览器兑换 `HttpOnly` 会话 Cookie 后跳转首页。
+- 默认绑定 `127.0.0.1:8766`（端口占用时启动失败，传 `--listen 127.0.0.1:0` 可自动分配空闲端口），并在内存中签发 60 秒有效、仅限使用一次的本地登录码（`/auth/local?code=...`），自动拉起默认浏览器兑换 `HttpOnly` 会话 Cookie 后跳转首页。
 - 纯本机回环直连模式下自动忽略转发头、自动解锁本机 `config.toml` 可视化读写与诊断/备份接口（`/api/v1/local/*`），并可直接访问 `/docs`（Scalar 交互式文档）与 `/openapi.json`；公网 `mcp http` 模式不注册 `/auth/local` 与 `/api/v1/local/*`，且 `/docs` 与 `/openapi.json` 需管理员登录后才可访问。
 - 前端本地开发联调时，先启动 `learningwiki web --listen 127.0.0.1:8766 --no-open`，再运行 `pnpm --dir web dev`（Vite 默认将 `/api`、`/auth` 代理到 `127.0.0.1:8766`，保持同源 Cookie 与 Origin 防护一致）。
 - 完整接口契约与匿名只读配置见 [Web API v1](web-api.md) 与 [OpenAPI 3.1](openapi.json)。
+
+## Web 版本与更新
+
+登录后点击侧栏版本号，或进入「设置 → 关于与更新」。这里显示提供当前页面的 Web 服务版本、构建时间、提交、Go 版本与平台。连接远程 MCP 时，更新本机 Web 不会改动远程服务器。
+
+- 「检查更新」读取官方 GitHub Releases 最新稳定版清单。自动检查默认关闭，开启后仅在当前浏览器使用期间触发，同一服务进程会复用 24 小时内的成功结果。不会自动安装。
+- 安装前阅读更新日志，按发布说明备份学习库、Web 状态库和配置。只有安装脚本管理的发布版支持安装，开发构建请重新编译。确认后后台下载、校验并替换程序，关闭标签页不影响任务。安装不执行学习库迁移。
+- 回环地址上的独立 `learningwiki web` 支持「立即重启」。服务停止接收请求，等待在途请求结束，关闭数据库后按原配置路径和实际监听地址启动新版。页面会等待目标版本并刷新。重启会短暂中断服务，端口冲突或新版启动失败时请检查终端，按原参数手动启动。没有自动回滚。其他 MCP 进程需要单独重启。
+- 常驻 `learningwiki mcp http` 默认只允许查看与检查。在配置文件的 `[web]` 下显式设置 `allow_self_update = true` 并重启后，已登录管理员可以替换服务程序。仅在信任所有管理员且允许服务账号写入程序目录时开启。此权限不能通过网页授予。安装后通过原服务管理器重启。容器部署请更新镜像。
 
 ## 数据库备份、升级与恢复
 

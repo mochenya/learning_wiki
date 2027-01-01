@@ -12,8 +12,9 @@ type OAuthConfig struct {
 
 // WebConfig 控制 Web UI 入口和独立运行态数据库位置。
 type WebConfig struct {
-	Enabled   bool   `toml:"enabled,omitempty" json:"enabled,omitempty" doc:"learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false）"`
-	StatePath string `toml:"state_path,omitempty" json:"state_path,omitempty" doc:"可选自定义 web.db 路径，默认与学习库同目录"`
+	AllowSelfUpdate bool   `toml:"allow_self_update,omitempty" json:"allow_self_update,omitempty" doc:"允许常驻服务管理员安装稳定版，默认关闭"`
+	Enabled         bool   `toml:"enabled,omitempty" json:"enabled,omitempty" doc:"learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false）"`
+	StatePath       string `toml:"state_path,omitempty" json:"state_path,omitempty" doc:"可选自定义 web.db 路径，默认与学习库同目录"`
 }
 
 // LogConfig 控制常驻服务写往 stderr 的结构化运行日志级别与格式。

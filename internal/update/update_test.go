@@ -100,7 +100,7 @@ func TestUpdate(t *testing.T) {
 				}
 			}))
 			defer s.Close()
-			u := updater{s.Client(), s.URL, "0.9.0", path}
+			u := updater{client: s.Client(), base: s.URL, current: "0.9.0", path: path}
 			got, err := u.run(t.Context(), tc.target, tc.check)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("%+v %v", got, err)
@@ -180,5 +180,79 @@ func TestVersions(t *testing.T) {
 	}
 	if _, err := parseManifest(line, "1.2.3-rc.1"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestManagerInstallAndRestart(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, executableName)
+	write(t, path, program("1.0.0"))
+	write(t, filepath.Join(dir, ".learningwiki-install"), []byte(path+"\n"))
+	data := pack(t, executableName, "1.1.0")
+	version := "1.1.0"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "checksums.txt") {
+			_, _ = fmt.Fprintf(w, "%x  %s\n", sha256.Sum256(data), filename(version))
+		} else {
+			_, _ = w.Write(data)
+		}
+	}))
+	defer server.Close()
+	u := updater{client: server.Client(), base: server.URL, current: "1.0.0", path: path}
+	for _, allow := range []bool{false, true} {
+		m := newManager(t.Context(), u, allow)
+		defer m.Close()
+		run := func(target string) UpdateStatus {
+			t.Helper()
+			if _, err := m.Start(target, false); err != nil {
+				t.Fatal(err)
+			}
+			m.wg.Wait()
+			return m.Status()
+		}
+		if s := run(""); s.CanUpdate != allow || s.Phase != "available" {
+			t.Fatal(s)
+		}
+		if _, err := m.Start("1.2.0", false); err == nil {
+			t.Fatal("允许了未确认的版本")
+		}
+		if !allow {
+			if _, err := m.Start("1.1.0", false); err == nil {
+				t.Fatal("服务未授权自更新")
+			}
+			continue
+		}
+		version = "1.2.0"
+		if s := run("1.1.0"); s.Phase != "failed" {
+			t.Fatal("最新版本变化后必须重新确认", s)
+		}
+		version = "1.1.0"
+		run("")
+		s := run(version)
+		if s.Installed != version || s.Running != "1.0.0" || !s.RestartRequired || s.CanUpdate {
+			t.Fatal(s)
+		}
+		if _, err := m.Start("", false); err == nil {
+			t.Fatal("等待重启时不能覆盖状态")
+		}
+		if err := m.Restart(t.Context(), func(got string) bool { return got == path }); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestExternalInstall(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, executableName)
+	write(t, path, program("1.0.0"))
+	write(t, filepath.Join(dir, ".learningwiki-install"), []byte(path+"\n"))
+	m := newManager(t.Context(), updater{path: path, current: "1.0.0"}, true)
+	defer m.Close()
+	write(t, path+".new", program("1.2.0"))
+	if err := os.Rename(path+".new", path); err != nil {
+		t.Fatal(err)
+	}
+	if s := m.Status(); s.Installed != "1.2.0" || !s.RestartRequired {
+		t.Fatal(s)
 	}
 }

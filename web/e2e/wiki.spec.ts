@@ -84,3 +84,13 @@ test('退出后重新访问受保护地址仍需登录', async ({ page }) => {
   await page.goto(protectedURL);
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test('侧栏版本链接打开构建信息，刷新后保留分区', async ({ page }) => {
+  await page.getByRole('link', { name: /^版本 / }).click();
+  await expect(page.getByRole('heading', { name: '关于与更新' })).toBeVisible();
+  await expect(page.getByText('Git 提交')).toBeVisible();
+  await expect(page.getByRole('button', { name: '检查更新' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '立即重启' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '构建信息' })).toBeVisible();
+});

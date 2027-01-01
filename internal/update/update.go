@@ -41,17 +41,27 @@ type Result struct {
 type updater struct {
 	client              *http.Client
 	base, current, path string
+	progress            func(string, int64, int64)
+	expected            string
 }
 
 // Run 在 check 模式只下载清单。target 为空时选择最新稳定版。
 func Run(ctx context.Context, target string, check bool) (Result, error) {
-	path, err := os.Executable()
+	u, err := newUpdater()
 	if err != nil {
 		return Result{}, err
 	}
+	return u.run(ctx, target, check)
+}
+
+func newUpdater() (updater, error) {
+	path, err := os.Executable()
+	if err != nil {
+		return updater{}, err
+	}
 	path, err = filepath.EvalSymlinks(path)
 	if err != nil {
-		return Result{}, err
+		return updater{}, err
 	}
 	client := &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != "https" || len(via) > 5 {
@@ -59,7 +69,7 @@ func Run(ctx context.Context, target string, check bool) (Result, error) {
 		}
 		return nil
 	}}
-	return (updater{client, releases, buildinfo.Version, path}).run(ctx, target, check)
+	return updater{client: client, base: releases, current: buildinfo.Version, path: path}, nil
 }
 
 func (u updater) run(ctx context.Context, target string, check bool) (Result, error) {
@@ -89,6 +99,9 @@ func (u updater) run(ctx context.Context, target string, check bool) (Result, er
 	if err != nil {
 		return r, err
 	}
+	if u.expected != "" && u.expected != a.version {
+		return r, errors.New("最新版本已变化，请重新检查")
+	}
 	r.Target = a.version
 	if !valid(u.current) {
 		r.Development = true
@@ -106,13 +119,16 @@ func (u updater) run(ctx context.Context, target string, check bool) (Result, er
 		return r, err
 	}
 	defer func() { _ = lock.Close() }()
+	u.report("downloading", 0, 0)
 	archive, err := u.download(ctx, "/download/v"+a.version+"/"+a.name, 64<<20)
 	if err != nil {
 		return r, err
 	}
+	u.report("verifying", 0, 0)
 	if sha256.Sum256(archive) != a.sum {
 		return r, errors.New("发布包 SHA256 校验失败")
 	}
+	u.report("installing", 0, 0)
 	if err := u.replace(ctx, archive, a.version); err != nil {
 		return r, err
 	}
@@ -161,7 +177,16 @@ func (u updater) download(ctx context.Context, path string, limit int64) ([]byte
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("下载 %s 失败: %s", path, resp.Status)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	reader := io.LimitReader(resp.Body, limit+1)
+	if u.progress != nil && strings.HasSuffix(path, archiveExt) {
+		var n int64
+		reader = io.TeeReader(reader, progressWriter(func(p []byte) (int, error) {
+			n += int64(len(p))
+			u.report("downloading", n, resp.ContentLength)
+			return len(p), nil
+		}))
+	}
+	data, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, err
 	}

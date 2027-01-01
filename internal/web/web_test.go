@@ -121,6 +121,11 @@ func TestPublicModeAuthAnonymousAndSecurity(t *testing.T) {
 		return rr
 	}
 
+	for _, path := range []string{"info", "update"} {
+		if rr := doReq("GET", "/api/v1/system/"+path, nil, nil, nil); rr.Code != 401 {
+			t.Fatalf("%s: %d", path, rr.Code)
+		}
+	}
 	// 1. 默认关闭匿名访问：业务读接口返回 401，公网不注册 /auth/local 和 /api/v1/local/*。
 	if rr := doReq("GET", "/api/v1/sessions", nil, nil, nil); rr.Code != http.StatusUnauthorized {
 		t.Fatalf("private sessions status = %d, want 401", rr.Code)
@@ -162,6 +167,9 @@ func TestPublicModeAuthAnonymousAndSecurity(t *testing.T) {
 		t.Fatalf("unexpected cookie: %+v", cookies)
 	}
 
+	if rr := doReq("POST", "/api/v1/system/restart", nil, cookies, nil); rr.Code != 403 {
+		t.Fatalf("常驻实例不得自行重启: %d", rr.Code)
+	}
 	// 支持随时修改当前设备的备注名，且不覆盖原始 User-Agent。
 	renameRes := doReq("PATCH", "/api/v1/auth/sessions/"+loginInfo.SessionID, map[string]string{"device_name": "宿舍工作站"}, cookies, map[string]string{
 		"Origin": "https://wiki.example.com",

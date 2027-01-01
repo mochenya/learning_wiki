@@ -35,7 +35,7 @@ if [ "$1" = verify-tag ]; then
 fi
 
 pkg=learningwiki/internal/buildinfo
-flags="-X $pkg.Version=$version -X $pkg.Commit=$commit"
+flags="-X $pkg.Version=$version -X $pkg.Commit=$commit -X $pkg.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 out="bin/learningwiki$(go env GOEXE)"
 if [ "$1" = dist ]; then
 	if [ "$release" != true ]; then

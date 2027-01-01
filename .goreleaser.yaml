@@ -17,6 +17,7 @@ builds:
       - -s -w
       - -X learningwiki/internal/buildinfo.Version={{ .Version }}
       - -X learningwiki/internal/buildinfo.Commit={{ .ShortCommit }}
+      - -X learningwiki/internal/buildinfo.BuildTime={{ .Date }}
 
 archives:
   - formats: [tar.gz]

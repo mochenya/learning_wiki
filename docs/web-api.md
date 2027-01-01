@@ -8,7 +8,7 @@
 
 | 模式 | 启动入口 | 登录方式 | 独立状态库 `web.db` | 本机配置管理 `/api/v1/local/*` |
 |---|---|---|---|---|
-| **本机回环模式** | `learningwiki web`（默认 `127.0.0.1:0`） | 启动时签发 60 秒一次性 `code`，访问 `/auth/local?code=...` 自动换取 Cookie，无需预先配置 `LEARNINGWIKI_TOKEN` | 默认与 `learningwiki.db` 同目录 | **仅本机回环注册** |
+| **本机回环模式** | `learningwiki web`（默认 `127.0.0.1:8766`） | 启动时签发 60 秒一次性 `code`，访问 `/auth/local?code=...` 自动换取 Cookie，无需预先配置 `LEARNINGWIKI_TOKEN` | 默认与 `learningwiki.db` 同目录 | **仅本机回环注册** |
 | **常驻 / 公网反代模式** | `learningwiki mcp http` 且 `[web] enabled = true` | `POST /api/v1/auth/login` 验证 `LEARNINGWIKI_TOKEN` 换取 Cookie（可热开启匿名只读） | 默认与 `learningwiki.db` 同目录 | **不注册（404）** |
 
 核心边界：
@@ -124,3 +124,17 @@ Huma 错误工厂已覆写为与 CLI/MCP 一致的 `Problem` JSON 结构：
 | `429` | `RATE_LIMITED` | 读取 `Retry-After` 响应头，稍后重试 |
 | `503` | `AUTH_NOT_CONFIGURED` | 常驻服务为纯 OAuth 模式且未配置静态 Token，提示配置静态 Token |
 | `500` | `INTERNAL_ERROR` | 不暴露 SQL、路径或凭据；写入超时后先查结果再决定是否重试 |
+
+## 版本与更新
+
+以下接口均要求管理员会话。POST 成功返回 202 和状态快照，安装与检查在后台执行，客户端在任务运行期间每秒读取一次状态。
+
+| 接口 | 行为 |
+|---|---|
+| GET `/api/v1/system/info` | 当前 Web 进程的构建信息，未注入构建时间时省略 `build_time` |
+| GET `/api/v1/system/update` | 运行版本、已安装版本、可用版本、进度及安装和重启能力，不请求发布站点 |
+| POST `/api/v1/system/update/check` | 检查最新稳定版，可选 `?auto=true` 复用 24 小时内的成功结果 |
+| POST `/api/v1/system/update` | 提交 `{"expected_version":"0.3.0"}`，必须与上次检查及重新获取的最新稳定版一致 |
+| POST `/api/v1/system/restart` | 仅独立回环 Web 在已安装新版本后受理，常驻服务返回 403 |
+
+安装限脚本托管的发布版，常驻服务还需配置文件显式开启 `web.allow_self_update`。任务冲突或没有待重启版本时返回 409。重启受理后查询 `/api/v1/meta`，核对目标版本再刷新页面。检查结果和任务进度仅保存在当前进程中。

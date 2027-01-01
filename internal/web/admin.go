@@ -13,6 +13,7 @@ import (
 
 func (h *Handler) registerAuthAndAdminRoutes(publicGroup, adminGroup, localGroup huma.API) {
 	h.registerOAuth(adminGroup)
+	h.registerSystem(adminGroup)
 	huma.Register(publicGroup, huma.Operation{
 		OperationID: "get-meta",
 		Method:      http.MethodGet,

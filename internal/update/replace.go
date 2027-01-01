@@ -2,19 +2,27 @@ package update
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
-func verify(ctx context.Context, path, version string) error {
+func installedVersion(ctx context.Context, path string) string {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, path, "version", "--json").Output()
-	if err != nil || strings.TrimSpace(string(out)) != fmt.Sprintf("%q", version) {
+	var v string
+	if err != nil || json.Unmarshal(out, &v) != nil || !valid(v) {
+		return ""
+	}
+	return v
+}
+
+func verify(ctx context.Context, path, version string) error {
+	if installedVersion(ctx, path) != version {
 		return fmt.Errorf("程序无法运行或版本不匹配，预期 %s", version)
 	}
 	return nil

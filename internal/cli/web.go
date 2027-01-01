@@ -15,9 +15,11 @@ import (
 	"learningwiki/internal/buildinfo"
 	"learningwiki/internal/config"
 	"learningwiki/internal/httpx"
+	"learningwiki/internal/lifecycle"
 	"learningwiki/internal/logging"
 	"learningwiki/internal/sqlite"
 	"learningwiki/internal/transport"
+	"learningwiki/internal/update"
 	"learningwiki/internal/web"
 	"learningwiki/internal/webstate"
 	"learningwiki/internal/webui"
@@ -57,6 +59,12 @@ func (a *cliLocalAdmin) LoadConfig() (config.Config, error) {
 }
 
 func (a *cliLocalAdmin) SaveConfig(c config.Config) error {
+	// 常驻服务自更新权限只能由操作者在配置文件中修改。
+	current, err := a.LoadConfig()
+	if err != nil {
+		return err
+	}
+	c.Web.AllowSelfUpdate = current.Web.AllowSelfUpdate
 	return config.Save(a.customPath, c)
 }
 
@@ -119,7 +127,10 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 	if err != nil {
 		return err
 	}
+	updates := update.NewManager(ctx, cfg.Web.AllowSelfUpdate)
+	defer updates.Close()
 	webHandler, err := web.NewHandler(web.Options{
+		Updates:           updates,
 		OAuthManager:      manager,
 		Caller:            service,
 		State:             state,
@@ -154,7 +165,7 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 }
 
 func runWebCommand(
-	ctx context.Context,
+	ctx context.Context, life *lifecycle.Controller,
 	cfg config.Config,
 	cfgFile string,
 	backend app.Caller,
@@ -171,7 +182,7 @@ func runWebCommand(
 	}
 	serverLogger := rootLogger.With("component", "http_server")
 	if strings.TrimSpace(listenAddr) == "" {
-		listenAddr = "127.0.0.1:0"
+		listenAddr = "127.0.0.1:8766"
 	}
 	checkCfg := cfg
 	checkCfg.Server.Listen = listenAddr
@@ -226,7 +237,11 @@ func runWebCommand(
 		publicURL = ""
 	}
 
+	updates := update.NewManager(ctx, isLoopback)
+	defer updates.Close()
 	handler, err := web.NewHandler(web.Options{
+		Updates:           updates,
+		Life:              life,
 		Caller:            backend,
 		State:             state,
 		Mode:              cfg.Mode,
@@ -245,10 +260,15 @@ func runWebCommand(
 
 	ln, err := net.Listen("tcp", listenAddr)
 	if err != nil {
-		return err
+		return fmt.Errorf("无法监听 %s，请检查端口占用或用 --listen 127.0.0.1:0 自动选择端口: %w", listenAddr, err)
 	}
 	defer func() { _ = ln.Close() }()
 
+	// 固定实际端口，避免随机端口重启后原标签页失联。
+	life.Args = []string{"web", "--listen", ln.Addr().String(), "--no-open"}
+	if cfgFile != "" {
+		life.Args = append(life.Args, "--config", cfgFile)
+	}
 	scheme := "http"
 	if cfg.Server.Cert != "" {
 		scheme = "https"
