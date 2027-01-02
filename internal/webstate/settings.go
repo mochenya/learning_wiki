@@ -114,37 +114,37 @@ func (s *Store) PatchSettings(ctx context.Context, patch SettingsPatch, now time
 	updates := map[string]any{}
 	var changes []string
 
-	if patch.AllowAnonymous != nil {
-		if cur.AllowAnonymous != *patch.AllowAnonymous {
-			changes = append(changes, fmt.Sprintf("allow_anonymous: %t -> %t", cur.AllowAnonymous, *patch.AllowAnonymous))
+	patchBool := func(key string, dst, src *bool) {
+		if src == nil {
+			return
 		}
-		cur.AllowAnonymous = *patch.AllowAnonymous
-		updates["allow_anonymous"] = cur.AllowAnonymous
+		if *dst != *src {
+			changes = append(changes, fmt.Sprintf("%s: %t -> %t", key, *dst, *src))
+		}
+		*dst = *src
+		updates[key] = *dst
 	}
-	if patch.HideSourceLocator != nil {
-		if cur.HideSourceLocator != *patch.HideSourceLocator {
-			changes = append(changes, fmt.Sprintf("hide_source_locator: %t -> %t", cur.HideSourceLocator, *patch.HideSourceLocator))
+	patchInt := func(key string, dst, src *int, minVal, maxVal int, errMsg string) error {
+		if src == nil {
+			return nil
 		}
-		cur.HideSourceLocator = *patch.HideSourceLocator
-		updates["hide_source_locator"] = cur.HideSourceLocator
+		v := *src
+		if v < minVal || v > maxVal {
+			return domain.Invalid(key, errMsg)
+		}
+		if *dst != v {
+			changes = append(changes, fmt.Sprintf("%s: %d -> %d", key, *dst, v))
+		}
+		*dst = v
+		updates[key] = v
+		return nil
 	}
-	if patch.RobotsDisallow != nil {
-		if cur.RobotsDisallow != *patch.RobotsDisallow {
-			changes = append(changes, fmt.Sprintf("robots_disallow: %t -> %t", cur.RobotsDisallow, *patch.RobotsDisallow))
-		}
-		cur.RobotsDisallow = *patch.RobotsDisallow
-		updates["robots_disallow"] = cur.RobotsDisallow
-	}
-	if patch.SessionTTLDays != nil {
-		v := *patch.SessionTTLDays
-		if v < 1 || v > 90 {
-			return cur, nil, domain.Invalid("session_ttl_days", "登录有效期必须在 1 到 90 天之间")
-		}
-		if cur.SessionTTLDays != v {
-			changes = append(changes, fmt.Sprintf("session_ttl_days: %d -> %d", cur.SessionTTLDays, v))
-		}
-		cur.SessionTTLDays = v
-		updates["session_ttl_days"] = v
+
+	patchBool("allow_anonymous", &cur.AllowAnonymous, patch.AllowAnonymous)
+	patchBool("hide_source_locator", &cur.HideSourceLocator, patch.HideSourceLocator)
+	patchBool("robots_disallow", &cur.RobotsDisallow, patch.RobotsDisallow)
+	if err := patchInt("session_ttl_days", &cur.SessionTTLDays, patch.SessionTTLDays, 1, 90, "登录有效期必须在 1 到 90 天之间"); err != nil {
+		return cur, nil, err
 	}
 	if patch.SiteTitle != nil {
 		v := strings.TrimSpace(*patch.SiteTitle)
@@ -168,23 +168,9 @@ func (s *Store) PatchSettings(ctx context.Context, patch SettingsPatch, now time
 		cur.SiteSubtitle = v
 		updates["site_subtitle"] = v
 	}
-	if patch.AccessLogEnabled != nil {
-		if cur.AccessLogEnabled != *patch.AccessLogEnabled {
-			changes = append(changes, fmt.Sprintf("access_log_enabled: %t -> %t", cur.AccessLogEnabled, *patch.AccessLogEnabled))
-		}
-		cur.AccessLogEnabled = *patch.AccessLogEnabled
-		updates["access_log_enabled"] = cur.AccessLogEnabled
-	}
-	if patch.AccessLogRetentionDays != nil {
-		v := *patch.AccessLogRetentionDays
-		if v < 1 || v > 365 {
-			return cur, nil, domain.Invalid("access_log_retention_days", "访问日志保留天数必须在 1 到 365 之间")
-		}
-		if cur.AccessLogRetentionDays != v {
-			changes = append(changes, fmt.Sprintf("access_log_retention_days: %d -> %d", cur.AccessLogRetentionDays, v))
-		}
-		cur.AccessLogRetentionDays = v
-		updates["access_log_retention_days"] = v
+	patchBool("access_log_enabled", &cur.AccessLogEnabled, patch.AccessLogEnabled)
+	if err := patchInt("access_log_retention_days", &cur.AccessLogRetentionDays, patch.AccessLogRetentionDays, 1, 365, "访问日志保留天数必须在 1 到 365 之间"); err != nil {
+		return cur, nil, err
 	}
 	if len(updates) == 0 {
 		return cur, nil, domain.Invalid("settings", "至少需要提供一个要修改的配置项")

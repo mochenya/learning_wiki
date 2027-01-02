@@ -15,13 +15,7 @@ type AuthSessionListBody struct {
 	Items []webstate.WebSession `json:"items" doc:"按最近活跃倒序排列的有效设备会话列表"`
 }
 
-// AuthSessionListOutput 包装 GET /api/v1/auth/sessions 响应。
-type AuthSessionListOutput struct {
-	Body AuthSessionListBody
-}
-
-// AuthSessionIDInput 定义按会话 ID 踢设备的路径参数。
-type AuthSessionIDInput struct {
+type authSessionIDInput struct {
 	ID string `path:"id" minLength:"1" doc:"对外展示的 Web 会话 ID（ws_ 前缀）"`
 }
 
@@ -30,24 +24,16 @@ type RenameAuthSessionBody struct {
 	DeviceName string `json:"device_name" minLength:"1" maxLength:"64" doc:"新的设备备注名（1~64 字符，不覆盖原始 User-Agent）"`
 }
 
-// RenameAuthSessionInput 定义 PATCH /api/v1/auth/sessions/{id} 输入。
-type RenameAuthSessionInput struct {
+type renameAuthSessionInput struct {
 	ID   string `path:"id" minLength:"1" doc:"对外展示的 Web 会话 ID（ws_ 前缀）"`
 	Body RenameAuthSessionBody
 }
 
-// RenameAuthSessionOutput 包装改名后的设备会话信息。
-type RenameAuthSessionOutput struct {
-	Body webstate.WebSession
-}
-
-// RevokeSessionOutput 包装单设备注销响应，踢掉当前设备时同时清理 Cookie。
-type RevokeSessionOutput struct {
+type revokeSessionOutput struct {
 	SetCookie []http.Cookie `header:"Set-Cookie"`
 }
 
-// RevokeOtherSessionsInput 定义批量踢掉其他设备的查询参数。
-type RevokeOtherSessionsInput struct {
+type revokeOtherSessionsInput struct {
 	Others bool `query:"others" required:"true" doc:"必须显式传 true 以确认注销除当前外的全部会话"`
 }
 
@@ -56,21 +42,16 @@ type RevokeOtherSessionsBody struct {
 	Revoked int64 `json:"revoked" doc:"实际注销的设备会话数量"`
 }
 
-// RevokeOtherSessionsOutput 包装批量踢设备响应。
-type RevokeOtherSessionsOutput struct {
-	Body RevokeOtherSessionsBody
-}
-
-func (h *Handler) opListAuthSessions(ctx context.Context, _ *struct{}) (*AuthSessionListOutput, error) {
+func (h *Handler) opListAuthSessions(ctx context.Context, _ *struct{}) (*bodyOutput[AuthSessionListBody], error) {
 	ai := authFromContext(ctx)
 	items, err := h.state.ListSessions(ctx, ai.Session.ID, h.validFingerprints(), h.now())
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	return &AuthSessionListOutput{Body: AuthSessionListBody{Items: items}}, nil
+	return &bodyOutput[AuthSessionListBody]{Body: AuthSessionListBody{Items: items}}, nil
 }
 
-func (h *Handler) opRenameAuthSession(ctx context.Context, input *RenameAuthSessionInput) (*RenameAuthSessionOutput, error) {
+func (h *Handler) opRenameAuthSession(ctx context.Context, input *renameAuthSessionInput) (*bodyOutput[webstate.WebSession], error) {
 	ai := authFromContext(ctx)
 	id := strings.TrimSpace(input.ID)
 	name := CleanDeviceName(input.Body.DeviceName)
@@ -85,10 +66,10 @@ func (h *Handler) opRenameAuthSession(ctx context.Context, input *RenameAuthSess
 		return nil, h.toHumaError(ctx, &domain.Problem{Code: "NOT_FOUND", Field: "id", Message: "找不到指定登录会话"})
 	}
 	updated.Current = updated.ID == ai.Session.ID
-	return &RenameAuthSessionOutput{Body: updated}, nil
+	return &bodyOutput[webstate.WebSession]{Body: updated}, nil
 }
 
-func (h *Handler) opRevokeAuthSession(ctx context.Context, input *AuthSessionIDInput) (*RevokeSessionOutput, error) {
+func (h *Handler) opRevokeAuthSession(ctx context.Context, input *authSessionIDInput) (*revokeSessionOutput, error) {
 	ai := authFromContext(ctx)
 	id := strings.TrimSpace(input.ID)
 	ok, err := h.state.RevokeSession(ctx, id)
@@ -105,14 +86,14 @@ func (h *Handler) opRevokeAuthSession(ctx context.Context, input *AuthSessionIDI
 		SessionID: ai.Session.ID,
 		Detail:    "revoked " + id,
 	}, h.now())
-	out := &RevokeSessionOutput{}
+	out := &revokeSessionOutput{}
 	if id == ai.Session.ID {
 		out.SetCookie = []http.Cookie{h.buildClearCookie(requestFromContext(ctx))}
 	}
 	return out, nil
 }
 
-func (h *Handler) opRevokeOtherAuthSessions(ctx context.Context, input *RevokeOtherSessionsInput) (*RevokeOtherSessionsOutput, error) {
+func (h *Handler) opRevokeOtherAuthSessions(ctx context.Context, input *revokeOtherSessionsInput) (*bodyOutput[RevokeOtherSessionsBody], error) {
 	if !input.Others {
 		return nil, h.toHumaError(ctx, domain.Invalid("others", "批量踢下线请显式传入 ?others=true"))
 	}
@@ -128,5 +109,5 @@ func (h *Handler) opRevokeOtherAuthSessions(ctx context.Context, input *RevokeOt
 		SessionID: ai.Session.ID,
 		Detail:    "revoked others: " + strconv.FormatInt(revoked, 10),
 	}, h.now())
-	return &RevokeOtherSessionsOutput{Body: RevokeOtherSessionsBody{Revoked: revoked}}, nil
+	return &bodyOutput[RevokeOtherSessionsBody]{Body: RevokeOtherSessionsBody{Revoked: revoked}}, nil
 }

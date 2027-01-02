@@ -202,37 +202,48 @@ func TestManagerInstallAndRestart(t *testing.T) {
 	for _, allow := range []bool{false, true} {
 		m := newManager(t.Context(), u, allow)
 		defer m.Close()
-		run := func(target string) UpdateStatus {
+		check := func() UpdateStatus {
 			t.Helper()
-			if _, err := m.Start(target, false); err != nil {
+			if _, err := m.Check(false); err != nil {
 				t.Fatal(err)
 			}
 			m.wg.Wait()
 			return m.Status()
 		}
-		if s := run(""); s.CanUpdate != allow || s.Phase != "available" {
+		install := func(target string) UpdateStatus {
+			t.Helper()
+			if _, err := m.Install(target); err != nil {
+				t.Fatal(err)
+			}
+			m.wg.Wait()
+			return m.Status()
+		}
+		if s := check(); s.CanUpdate != allow || s.Phase != "available" {
 			t.Fatal(s)
 		}
-		if _, err := m.Start("1.2.0", false); err == nil {
+		if _, err := m.Install(""); err == nil {
+			t.Fatal("允许了空目标版本")
+		}
+		if _, err := m.Install("1.2.0"); err == nil {
 			t.Fatal("允许了未确认的版本")
 		}
 		if !allow {
-			if _, err := m.Start("1.1.0", false); err == nil {
+			if _, err := m.Install("1.1.0"); err == nil {
 				t.Fatal("服务未授权自更新")
 			}
 			continue
 		}
 		version = "1.2.0"
-		if s := run("1.1.0"); s.Phase != "failed" {
+		if s := install("1.1.0"); s.Phase != "failed" {
 			t.Fatal("最新版本变化后必须重新确认", s)
 		}
 		version = "1.1.0"
-		run("")
-		s := run(version)
+		check()
+		s := install(version)
 		if s.Installed != version || s.Running != "1.0.0" || !s.RestartRequired || s.CanUpdate {
 			t.Fatal(s)
 		}
-		if _, err := m.Start("", false); err == nil {
+		if _, err := m.Check(false); err == nil {
 			t.Fatal("等待重启时不能覆盖状态")
 		}
 		if err := m.Restart(t.Context(), func(got string) bool { return got == path }); err != nil {

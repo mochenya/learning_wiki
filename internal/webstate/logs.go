@@ -2,6 +2,7 @@ package webstate
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"strconv"
@@ -109,7 +110,11 @@ func (s *Store) RecordAccessLog(ctx context.Context, entry AccessLog, retentionD
 // RecordMCPCall 写入脱敏的 MCP 工具调用记录，并按总条数上限清理历史行。
 func (s *Store) RecordMCPCall(ctx context.Context, ev audit.MCPCall) error {
 	now := time.Now().UTC()
-	concepts, err := json.Marshal(ev.CreatedConcepts)
+	createdConcepts := ev.CreatedConcepts
+	if createdConcepts == nil {
+		createdConcepts = []string{}
+	}
+	concepts, err := json.Marshal(createdConcepts)
 	if err != nil {
 		return err
 	}
@@ -128,68 +133,98 @@ func (s *Store) RecordMCPCall(ctx context.Context, ev audit.MCPCall) error {
 	return nil
 }
 
-// ListMCPCalls 按时间倒序分页读取 MCP 工具调用记录。
-func (s *Store) ListMCPCalls(ctx context.Context, q LogQuery) (Page[MCPCallLog], error) {
+type logFilter struct {
+	column string
+	value  string
+}
+
+func listLogPage[T any](
+	ctx context.Context,
+	db *sql.DB,
+	baseSelect string,
+	q LogQuery,
+	filters []logFilter,
+	scan func(*sql.Rows) (T, int64, error),
+) (Page[T], error) {
 	limit, beforeID, err := parseLogPagination(q)
 	if err != nil {
-		return Page[MCPCallLog]{}, err
+		return Page[T]{}, err
 	}
-	if q.Status != "" && q.Status != "success" && q.Status != "business_error" && q.Status != "internal_error" {
-		return Page[MCPCallLog]{}, domain.Invalid("status", "status 仅支持 success、business_error 或 internal_error")
-	}
-	var where []string
-	var args []any
+	where := make([]string, 0, len(filters)+1)
+	args := make([]any, 0, len(filters)+2)
 	if beforeID > 0 {
 		where = append(where, "id < ?")
 		args = append(args, beforeID)
 	}
-	if q.Tool != "" {
-		where = append(where, "tool = ?")
-		args = append(args, q.Tool)
+	for _, f := range filters {
+		if f.value != "" {
+			where = append(where, f.column+" = ?")
+			args = append(args, f.value)
+		}
 	}
-	if q.Status != "" {
-		where = append(where, "status = ?")
-		args = append(args, q.Status)
-	}
-	if q.IP != "" {
-		where = append(where, "ip = ?")
-		args = append(args, q.IP)
-	}
-	stmt := "SELECT id, tool, transport, client_name, client_version, mcp_session_id, request_id, ip, auth_method, status, problem_code, duration_ms, action, target_id, created_concepts, created_at FROM mcp_tool_calls"
+	stmt := baseSelect
 	if len(where) > 0 {
 		stmt += " WHERE " + strings.Join(where, " AND ")
 	}
 	stmt += " ORDER BY id DESC LIMIT ?"
 	args = append(args, limit+1)
 
-	rows, err := s.db.QueryContext(ctx, stmt, args...)
+	rows, err := db.QueryContext(ctx, stmt, args...)
 	if err != nil {
-		return Page[MCPCallLog]{}, err
+		return Page[T]{}, err
 	}
 	defer rows.Close()
-	items := []MCPCallLog{}
+
+	items := []T{}
+	var lastID int64
 	for rows.Next() {
-		var item MCPCallLog
-		var concepts string
-		var ts int64
-		if err := rows.Scan(&item.ID, &item.Tool, &item.Transport, &item.ClientName, &item.ClientVersion, &item.MCPSessionID, &item.RequestID, &item.IP, &item.AuthMethod, &item.Status, &item.ProblemCode, &item.DurationMS, &item.Action, &item.TargetID, &concepts, &ts); err != nil {
-			return Page[MCPCallLog]{}, err
+		item, id, err := scan(rows)
+		if err != nil {
+			return Page[T]{}, err
 		}
-		if err := json.Unmarshal([]byte(concepts), &item.CreatedConcepts); err != nil {
-			return Page[MCPCallLog]{}, err
+		if len(items) < limit {
+			lastID = id
 		}
-		item.CreatedAt = formatUnix(ts)
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
-		return Page[MCPCallLog]{}, err
+		return Page[T]{}, err
 	}
-	out := Page[MCPCallLog]{Items: items}
+	out := Page[T]{Items: items}
 	if len(items) > limit {
 		out.Items = items[:limit]
-		out.NextCursor = encodeIDCursor(out.Items[limit-1].ID)
+		out.NextCursor = encodeIDCursor(lastID)
 	}
 	return out, nil
+}
+
+// ListMCPCalls 按时间倒序分页读取 MCP 工具调用记录。
+func (s *Store) ListMCPCalls(ctx context.Context, q LogQuery) (Page[MCPCallLog], error) {
+	if q.Status != "" && q.Status != "success" && q.Status != "business_error" && q.Status != "internal_error" {
+		return Page[MCPCallLog]{}, domain.Invalid("status", "status 仅支持 success、business_error 或 internal_error")
+	}
+	return listLogPage(ctx, s.db,
+		"SELECT id, tool, transport, client_name, client_version, mcp_session_id, request_id, ip, auth_method, status, problem_code, duration_ms, action, target_id, created_concepts, created_at FROM mcp_tool_calls",
+		q,
+		[]logFilter{
+			{column: "tool", value: q.Tool},
+			{column: "status", value: q.Status},
+			{column: "ip", value: q.IP},
+		},
+		func(rows *sql.Rows) (MCPCallLog, int64, error) {
+			var item MCPCallLog
+			var concepts string
+			var ts int64
+			if err := rows.Scan(&item.ID, &item.Tool, &item.Transport, &item.ClientName, &item.ClientVersion, &item.MCPSessionID, &item.RequestID, &item.IP, &item.AuthMethod, &item.Status, &item.ProblemCode, &item.DurationMS, &item.Action, &item.TargetID, &concepts, &ts); err != nil {
+				return MCPCallLog{}, 0, err
+			}
+			if err := json.Unmarshal([]byte(concepts), &item.CreatedConcepts); err != nil {
+				return MCPCallLog{}, 0, err
+			}
+			item.CreatedAt = formatUnix(ts)
+			return item, item.ID, nil
+		},
+	)
 }
 
 // PruneAccessLogs 清理超过保留天数或超过容量上限的访问记录。
@@ -206,111 +241,47 @@ func (s *Store) PruneAccessLogs(ctx context.Context, retentionDays int, now time
 
 // ListAuthEvents 按时间倒序分页读取安全审计事件。
 func (s *Store) ListAuthEvents(ctx context.Context, q LogQuery) (Page[AuthEvent], error) {
-	limit, beforeID, err := parseLogPagination(q)
-	if err != nil {
-		return Page[AuthEvent]{}, err
-	}
-	var where []string
-	var args []any
-	if beforeID > 0 {
-		where = append(where, "id < ?")
-		args = append(args, beforeID)
-	}
-	if q.Event != "" {
-		where = append(where, "event = ?")
-		args = append(args, q.Event)
-	}
-	if q.IP != "" {
-		where = append(where, "ip = ?")
-		args = append(args, q.IP)
-	}
-	stmt := "SELECT id, event, ip, user_agent, session_id, detail, created_at FROM auth_events"
-	if len(where) > 0 {
-		stmt += " WHERE " + strings.Join(where, " AND ")
-	}
-	stmt += " ORDER BY id DESC LIMIT ?"
-	args = append(args, limit+1)
-
-	rows, err := s.db.QueryContext(ctx, stmt, args...)
-	if err != nil {
-		return Page[AuthEvent]{}, err
-	}
-	defer rows.Close()
-	items := []AuthEvent{}
-	for rows.Next() {
-		var e AuthEvent
-		var ts int64
-		if err := rows.Scan(&e.ID, &e.Event, &e.IP, &e.UserAgent, &e.SessionID, &e.Detail, &ts); err != nil {
-			return Page[AuthEvent]{}, err
-		}
-		e.CreatedAt = formatUnix(ts)
-		items = append(items, e)
-	}
-	if err := rows.Err(); err != nil {
-		return Page[AuthEvent]{}, err
-	}
-	out := Page[AuthEvent]{Items: items}
-	if len(items) > limit {
-		out.Items = items[:limit]
-		out.NextCursor = encodeIDCursor(out.Items[limit-1].ID)
-	}
-	return out, nil
+	return listLogPage(ctx, s.db,
+		"SELECT id, event, ip, user_agent, session_id, detail, created_at FROM auth_events",
+		q,
+		[]logFilter{
+			{column: "event", value: q.Event},
+			{column: "ip", value: q.IP},
+		},
+		func(rows *sql.Rows) (AuthEvent, int64, error) {
+			var e AuthEvent
+			var ts int64
+			if err := rows.Scan(&e.ID, &e.Event, &e.IP, &e.UserAgent, &e.SessionID, &e.Detail, &ts); err != nil {
+				return AuthEvent{}, 0, err
+			}
+			e.CreatedAt = formatUnix(ts)
+			return e, e.ID, nil
+		},
+	)
 }
 
 // ListAccessLogs 按时间倒序分页读取访问日志。
 func (s *Store) ListAccessLogs(ctx context.Context, q LogQuery) (Page[AccessLog], error) {
-	limit, beforeID, err := parseLogPagination(q)
-	if err != nil {
-		return Page[AccessLog]{}, err
-	}
 	if q.Actor != "" && q.Actor != "anonymous" && q.Actor != "admin" {
 		return Page[AccessLog]{}, domain.Invalid("actor", "actor 仅支持 anonymous 或 admin")
 	}
-	var where []string
-	var args []any
-	if beforeID > 0 {
-		where = append(where, "id < ?")
-		args = append(args, beforeID)
-	}
-	if q.Actor != "" {
-		where = append(where, "actor = ?")
-		args = append(args, q.Actor)
-	}
-	if q.IP != "" {
-		where = append(where, "ip = ?")
-		args = append(args, q.IP)
-	}
-	stmt := "SELECT id, ip, actor, session_id, method, path, status, user_agent, created_at FROM web_access_logs"
-	if len(where) > 0 {
-		stmt += " WHERE " + strings.Join(where, " AND ")
-	}
-	stmt += " ORDER BY id DESC LIMIT ?"
-	args = append(args, limit+1)
-
-	rows, err := s.db.QueryContext(ctx, stmt, args...)
-	if err != nil {
-		return Page[AccessLog]{}, err
-	}
-	defer rows.Close()
-	items := []AccessLog{}
-	for rows.Next() {
-		var l AccessLog
-		var ts int64
-		if err := rows.Scan(&l.ID, &l.IP, &l.Actor, &l.SessionID, &l.Method, &l.Path, &l.Status, &l.UserAgent, &ts); err != nil {
-			return Page[AccessLog]{}, err
-		}
-		l.CreatedAt = formatUnix(ts)
-		items = append(items, l)
-	}
-	if err := rows.Err(); err != nil {
-		return Page[AccessLog]{}, err
-	}
-	out := Page[AccessLog]{Items: items}
-	if len(items) > limit {
-		out.Items = items[:limit]
-		out.NextCursor = encodeIDCursor(out.Items[limit-1].ID)
-	}
-	return out, nil
+	return listLogPage(ctx, s.db,
+		"SELECT id, ip, actor, session_id, method, path, status, user_agent, created_at FROM web_access_logs",
+		q,
+		[]logFilter{
+			{column: "actor", value: q.Actor},
+			{column: "ip", value: q.IP},
+		},
+		func(rows *sql.Rows) (AccessLog, int64, error) {
+			var l AccessLog
+			var ts int64
+			if err := rows.Scan(&l.ID, &l.IP, &l.Actor, &l.SessionID, &l.Method, &l.Path, &l.Status, &l.UserAgent, &ts); err != nil {
+				return AccessLog{}, 0, err
+			}
+			l.CreatedAt = formatUnix(ts)
+			return l, l.ID, nil
+		},
+	)
 }
 
 func parseLogPagination(q LogQuery) (limit int, beforeID int64, err error) {

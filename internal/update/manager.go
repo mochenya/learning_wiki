@@ -13,31 +13,22 @@ import (
 	"learningwiki/internal/buildinfo"
 )
 
-type progressWriter func([]byte) (int, error)
-
-func (w progressWriter) Write(p []byte) (int, error) { return w(p) }
-
-func (u updater) report(phase string, n, total int64) {
-	if u.progress != nil {
-		u.progress(phase, n, total)
-	}
-}
-
 // UpdateStatus 是进程内的快照。检查发布清单和替换程序共用一个任务槽。
 type UpdateStatus struct {
-	Phase           string     `json:"phase" enum:"idle,checking,available,up_to_date,development,downloading,verifying,installing,restart_pending,failed"`
-	Running         string     `json:"running_version"`
-	Installed       string     `json:"installed_version,omitempty"`
-	Latest          string     `json:"latest_version,omitempty"`
-	CheckedAt       *time.Time `json:"checked_at,omitempty"`
-	Development     bool       `json:"development"`
-	CanUpdate       bool       `json:"can_update"`
-	CanRestart      bool       `json:"can_restart"`
-	RestartRequired bool       `json:"restart_required"`
-	Reason          string     `json:"disabled_reason,omitempty"`
-	Downloaded      int64      `json:"downloaded_bytes,omitempty"`
-	Total           int64      `json:"total_bytes,omitempty"`
-	Error           string     `json:"error,omitempty"`
+	Phase       string     `json:"phase" enum:"idle,checking,available,up_to_date,development,downloading,verifying,installing,restart_pending,failed"`
+	Running     string     `json:"running_version"`
+	Installed   string     `json:"installed_version,omitempty"`
+	Latest      string     `json:"latest_version,omitempty"`
+	CheckedAt   *time.Time `json:"checked_at,omitempty"`
+	Development bool       `json:"development"`
+	CanUpdate   bool       `json:"can_update"`
+	// CanRestart 由 Web 层按运行模式与重启能力填充。
+	CanRestart      bool   `json:"can_restart"`
+	RestartRequired bool   `json:"restart_required"`
+	Reason          string `json:"disabled_reason,omitempty"`
+	Downloaded      int64  `json:"downloaded_bytes,omitempty"`
+	Total           int64  `json:"total_bytes,omitempty"`
+	Error           string `json:"error,omitempty"`
 }
 
 // Manager 持有当前服务的任务和启动时解析的程序路径。
@@ -52,6 +43,7 @@ type Manager struct {
 	file   os.FileInfo
 }
 
+// NewManager 创建进程内更新管理器；allow 控制是否允许执行自更新安装。
 func NewManager(ctx context.Context, allow bool) *Manager {
 	u, err := newUpdater()
 	if err != nil {
@@ -81,6 +73,7 @@ func newManager(ctx context.Context, u updater, allow bool) *Manager {
 	return m
 }
 
+// Close 取消进行中的更新任务并等待后台协程退出。
 func (m *Manager) Close() {
 	m.mu.Lock()
 	m.cancel()
@@ -88,6 +81,7 @@ func (m *Manager) Close() {
 	m.wg.Wait()
 }
 
+// Status 返回当前更新状态快照，必要时同步外部 CLI 替换后的已安装版本。
 func (m *Manager) Status() UpdateStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -131,31 +125,52 @@ func (m *Manager) refreshInstalled() {
 	}
 }
 
-// Start 的空目标表示仅检查。安装时必须再次确认官方最新稳定版仍与用户选择一致。
-func (m *Manager) Start(target string, auto bool) (UpdateStatus, error) {
+// Check 启动后台版本检查任务；auto 为 true 且 24 小时内已检查过时直接返回缓存状态。
+func (m *Manager) Check(auto bool) (UpdateStatus, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.refreshInstalled()
-	s := &m.status
-	if m.busy || s.RestartRequired || m.ctx.Err() != nil {
-		return *s, errors.New("任务正在进行或等待重启")
+	if err := m.canStartLocked(); err != nil {
+		return m.status, err
 	}
-	if auto && s.CheckedAt != nil && time.Since(*s.CheckedAt) < 24*time.Hour {
-		return *s, nil
+	if auto && m.status.CheckedAt != nil && time.Since(*m.status.CheckedAt) < 24*time.Hour {
+		return m.status, nil
 	}
-	if target != "" && (!s.CanUpdate || target != s.Latest) {
-		return *s, errors.New("请重新检查可用版本")
+	return m.launchLocked("")
+}
+
+// Install 启动后台更新安装任务，target 必须与最近一次检查确认的最新版本一致。
+func (m *Manager) Install(target string) (UpdateStatus, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.refreshInstalled()
+	if err := m.canStartLocked(); err != nil {
+		return m.status, err
 	}
+	if target == "" || !m.status.CanUpdate || target != m.status.Latest {
+		return m.status, errors.New("请重新检查可用版本")
+	}
+	return m.launchLocked(target)
+}
+
+func (m *Manager) canStartLocked() error {
+	if m.busy || m.status.RestartRequired || m.ctx.Err() != nil {
+		return errors.New("任务正在进行或等待重启")
+	}
+	return nil
+}
+
+func (m *Manager) launchLocked(target string) (UpdateStatus, error) {
 	if m.u.client == nil {
-		return *s, errors.New("无法确定程序路径")
+		return m.status, errors.New("无法确定程序路径")
 	}
 	m.busy = true
-	s.Phase = "checking"
-	s.Error = ""
-	s.CanUpdate = false
+	m.status.Phase = "checking"
+	m.status.Error = ""
+	m.status.CanUpdate = false
 	m.wg.Add(1)
 	go m.run(target)
-	return *s, nil
+	return m.status, nil
 }
 
 func (m *Manager) run(target string) {

@@ -1,4 +1,4 @@
-// Package webstate 维护独立于学习库的 Web 运行态 SQLite（会话、动态设置与审计日志）。
+// Package webstate 维护独立于学习库的 Web 运行态 SQLite（会话、动态设置、OAuth 动态覆盖、审计日志与 MCP 工具调用日志）。
 package webstate
 
 import (

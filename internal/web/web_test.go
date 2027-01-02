@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 
 	"learningwiki/internal/app"
 	"learningwiki/internal/config"
+	"learningwiki/internal/domain"
 	"learningwiki/internal/logging"
 	"learningwiki/internal/sqlite"
 	"learningwiki/internal/webstate"
@@ -844,5 +846,129 @@ func TestWebLoggingPanicWideEventAndProxyRequestID(t *testing.T) {
 	if !sawPanicErr || !sawPanicWideEvent || !sawMetaRoute {
 		t.Fatalf("missing expected web log entries: panicErr=%v panicWide=%v metaRoute=%v\nlogs:\n%s",
 			sawPanicErr, sawPanicWideEvent, sawMetaRoute, rawLogs)
+	}
+}
+
+func TestSystemUpdateDisabledReturnsServiceUnavailable(t *testing.T) {
+	svc, ws, _ := setupTestService(t)
+	h, err := NewHandler(Options{
+		Caller:      svc,
+		State:       ws,
+		Mode:        "local",
+		StaticToken: "lw_update_disabled_secret",
+	})
+	if err != nil {
+		t.Fatalf("NewHandler: %v", err)
+	}
+
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(`{"token":"lw_update_disabled_secret"}`))
+	loginReq.Host = "wiki.example.com"
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginRR := httptest.NewRecorder()
+	h.ServeHTTP(loginRR, loginReq)
+	if loginRR.Code != http.StatusOK {
+		t.Fatalf("login = %d %s", loginRR.Code, loginRR.Body.String())
+	}
+	cookie := loginRR.Result().Cookies()[0]
+
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/system/update"},
+		{http.MethodPost, "/api/v1/system/update/check"},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		req.Host = "wiki.example.com"
+		req.AddCookie(cookie)
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		var p domain.Problem
+		if err := json.Unmarshal(rr.Body.Bytes(), &p); err != nil {
+			t.Fatalf("%s %s invalid json: %v (%s)", tc.method, tc.path, err, rr.Body.String())
+		}
+		if rr.Code != http.StatusServiceUnavailable || p.Code != "SERVICE_UNAVAILABLE" {
+			t.Fatalf("%s %s = %d %+v, want 503 SERVICE_UNAVAILABLE", tc.method, tc.path, rr.Code, p)
+		}
+	}
+}
+
+func TestCheckOriginAndHost(t *testing.T) {
+	cases := []struct {
+		name         string
+		forceSecure  bool
+		publicOrigin string
+		tls          bool
+		host         string
+		origins      []string
+		wantAllowed  bool
+	}{
+		{
+			name:        "tls allows https origin",
+			tls:         true,
+			host:        "wiki.example.com",
+			origins:     []string{"https://wiki.example.com"},
+			wantAllowed: true,
+		},
+		{
+			name:        "tls rejects downgraded http origin even without force secure cookie",
+			tls:         true,
+			host:        "wiki.example.com",
+			origins:     []string{"http://wiki.example.com"},
+			wantAllowed: false,
+		},
+		{
+			name:        "plain http allows http origin",
+			host:        "127.0.0.1:8766",
+			origins:     []string{"http://127.0.0.1:8766"},
+			wantAllowed: true,
+		},
+		{
+			name:        "plain http rejects https origin without matching public url",
+			host:        "127.0.0.1:8766",
+			origins:     []string{"https://127.0.0.1:8766"},
+			wantAllowed: false,
+		},
+		{
+			name:        "force secure rejects http origin",
+			forceSecure: true,
+			host:        "wiki.example.com",
+			origins:     []string{"http://wiki.example.com"},
+			wantAllowed: false,
+		},
+		{
+			name:         "public origin allowed behind reverse proxy",
+			forceSecure:  true,
+			publicOrigin: "https://public.example.com",
+			host:         "127.0.0.1:8765",
+			origins:      []string{"https://public.example.com"},
+			wantAllowed:  true,
+		},
+		{
+			name:        "multiple origins rejected",
+			host:        "127.0.0.1:8766",
+			origins:     []string{"http://127.0.0.1:8766", "http://127.0.0.1:8766"},
+			wantAllowed: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &Handler{
+				opts:         Options{ForceSecureCookie: tc.forceSecure},
+				publicOrigin: tc.publicOrigin,
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+			req.Host = tc.host
+			if tc.tls {
+				req.TLS = &tls.ConnectionState{}
+			}
+			for _, origin := range tc.origins {
+				req.Header.Add("Origin", origin)
+			}
+			err := h.checkOriginAndHost(req)
+			if (err == nil) != tc.wantAllowed {
+				t.Fatalf("checkOriginAndHost() err = %v, wantAllowed = %v", err, tc.wantAllowed)
+			}
+		})
 	}
 }

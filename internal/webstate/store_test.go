@@ -109,6 +109,14 @@ func TestStoreSessionsSettingsAndLogs(t *testing.T) {
 		t.Fatalf("expected s1 marked current: %+v", list)
 	}
 
+	// 空指纹集合应与 LookupSession 一致，视为无有效会话。
+	if _, ok, err := store.RenameSession(ctx, s1.ID, "不应改名", nil, now.Add(4*time.Minute)); err != nil || ok {
+		t.Fatalf("RenameSession empty validFPs = (%v, %v), want (false, nil)", ok, err)
+	}
+	if emptyList, err := store.ListSessions(ctx, s1.ID, nil, now.Add(4*time.Minute)); err != nil || len(emptyList) != 0 {
+		t.Fatalf("ListSessions empty validFPs = (%+v, %v), want empty", emptyList, err)
+	}
+
 	// 踢掉其他设备。
 	revoked, err := store.RevokeOtherSessions(ctx, s1.ID)
 	if err != nil || revoked != 1 {

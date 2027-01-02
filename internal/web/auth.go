@@ -15,7 +15,6 @@ import (
 	"golang.org/x/time/rate"
 
 	"learningwiki/internal/domain"
-	"learningwiki/internal/httpx"
 	"learningwiki/internal/webstate"
 )
 
@@ -172,7 +171,6 @@ func (h *Handler) checkOriginAndHost(r *http.Request) error {
 			scheme = "https"
 		}
 		allowed := strings.EqualFold(origins[0], scheme+"://"+r.Host) ||
-			(strings.EqualFold(origins[0], "http://"+r.Host) && !h.opts.ForceSecureCookie) ||
 			(h.publicOrigin != "" && strings.EqualFold(origins[0], h.publicOrigin))
 		if !allowed {
 			return &domain.Problem{Code: "FORBIDDEN", Message: "拒绝跨源请求", Hint: "请从允许的同源地址发起请求。"}
@@ -211,9 +209,8 @@ func (h *Handler) authContextMiddleware() gin.HandlerFunc {
 			abortGinProblem(c, err)
 			return
 		}
-		ip, _ := httpx.ClientIP(c.Request, h.opts.TrustedProxies)
 		state := authState{
-			IP:        ip,
+			IP:        clientIPFromContext(c.Request.Context()),
 			UserAgent: c.Request.UserAgent(),
 			Settings:  settings,
 		}

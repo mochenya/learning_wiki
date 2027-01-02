@@ -8,8 +8,7 @@ import (
 	"learningwiki/internal/domain"
 )
 
-// GetContextInput 定义 GET /api/v1/context 的查询参数。
-type GetContextInput struct {
+type getContextInput struct {
 	Query           string `query:"query" required:"true" minLength:"1" doc:"当前学习主题或检索词"`
 	Limit           int    `query:"limit" minimum:"1" maximum:"10" doc:"最多返回的相关会话数（默认 3，上限 10）"`
 	Provider        string `query:"provider" doc:"外部对话平台（如 chatgpt、codex）"`
@@ -17,13 +16,7 @@ type GetContextInput struct {
 	SourceSessionID string `query:"source_session_id" doc:"外部线程 ID（需配合 provider）"`
 }
 
-// GetContextOutput 包装 get_context 强类型响应。
-type GetContextOutput struct {
-	Body app.ContextResult
-}
-
-// ListSessionsInput 定义 GET /api/v1/sessions 的过滤与分页参数。
-type ListSessionsInput struct {
+type listSessionsInput struct {
 	Query           string `query:"query" doc:"全文检索关键词"`
 	ConceptID       string `query:"concept_id" doc:"按概念及其后代过滤"`
 	Provider        string `query:"provider" doc:"外部对话平台"`
@@ -35,34 +28,17 @@ type ListSessionsInput struct {
 	Cursor          string `query:"cursor" doc:"上一页返回的 next_cursor"`
 }
 
-// ListSessionsOutput 包装会话分页列表响应。
-type ListSessionsOutput struct {
-	Body app.Page[app.SessionSummary]
-}
-
-// SessionIDInput 定义按会话 ID 读取的路径参数。
-type SessionIDInput struct {
+type sessionIDInput struct {
 	ID string `path:"id" minLength:"1" doc:"学习会话 Wiki ID"`
 }
 
-// GetSessionOutput 包装单条会话完整详情响应。
-type GetSessionOutput struct {
-	Body domain.Session
-}
-
-// UpsertSessionInput 接收原始 Session JSON，透传给共享 JSON Schema 校验引擎。
-type UpsertSessionInput struct {
+type upsertSessionInput struct {
 	DryRun  bool           `query:"dry_run" doc:"仅预览合并结果不落库（仅本地模式支持）"`
 	RawBody []byte         // 配合 Body 保留原始字节且不覆盖 op.RequestBody 自定义 Schema
 	Body    map[string]any // 仅用于声明 application/json 内容类型，实际校验由 app.Service 执行
 }
 
-// UpsertSessionOutput 包装会话写入或预览结果。
-type UpsertSessionOutput struct {
-	Body app.SessionResult
-}
-
-func (h *Handler) opGetContext(ctx context.Context, input *GetContextInput) (*GetContextOutput, error) {
+func (h *Handler) opGetContext(ctx context.Context, input *getContextInput) (*bodyOutput[app.ContextResult], error) {
 	source, err := buildSourceParam(input.Provider, input.SourceURL, input.SourceSessionID)
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
@@ -73,10 +49,10 @@ func (h *Handler) opGetContext(ctx context.Context, input *GetContextInput) (*Ge
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	return &GetContextOutput{Body: result}, nil
+	return &bodyOutput[app.ContextResult]{Body: result}, nil
 }
 
-func (h *Handler) opListSessions(ctx context.Context, input *ListSessionsInput) (*ListSessionsOutput, error) {
+func (h *Handler) opListSessions(ctx context.Context, input *listSessionsInput) (*bodyOutput[app.Page[app.SessionSummary]], error) {
 	source, err := buildSourceParam(input.Provider, input.SourceURL, input.SourceSessionID)
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
@@ -89,10 +65,10 @@ func (h *Handler) opListSessions(ctx context.Context, input *ListSessionsInput) 
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	return &ListSessionsOutput{Body: page}, nil
+	return &bodyOutput[app.Page[app.SessionSummary]]{Body: page}, nil
 }
 
-func (h *Handler) opGetSession(ctx context.Context, input *SessionIDInput) (*GetSessionOutput, error) {
+func (h *Handler) opGetSession(ctx context.Context, input *sessionIDInput) (*bodyOutput[domain.Session], error) {
 	sess, err := app.Query[domain.Session](ctx, h.opts.Caller, "get_session", app.QueryInput{ID: strings.TrimSpace(input.ID)})
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
@@ -102,10 +78,10 @@ func (h *Handler) opGetSession(ctx context.Context, input *SessionIDInput) (*Get
 		sess.Source.URL = ""
 		sess.Source.SessionID = ""
 	}
-	return &GetSessionOutput{Body: sess}, nil
+	return &bodyOutput[domain.Session]{Body: sess}, nil
 }
 
-func (h *Handler) opUpsertSession(ctx context.Context, input *UpsertSessionInput) (*UpsertSessionOutput, error) {
+func (h *Handler) opUpsertSession(ctx context.Context, input *upsertSessionInput) (*bodyOutput[app.SessionResult], error) {
 	raw, err := validateRawJSONObject(input.RawBody)
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
@@ -114,5 +90,5 @@ func (h *Handler) opUpsertSession(ctx context.Context, input *UpsertSessionInput
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	return &UpsertSessionOutput{Body: typed}, nil
+	return &bodyOutput[app.SessionResult]{Body: typed}, nil
 }

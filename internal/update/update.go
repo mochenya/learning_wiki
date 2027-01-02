@@ -1,4 +1,4 @@
-// Package update 从官方发布包更新当前 CLI，不访问配置、数据库或 MCP。
+// Package update 负责 CLI 与常驻 Web/MCP 服务的官方发布包校验、自更新与重启协调，不访问配置或数据库。
 package update
 
 import (
@@ -43,6 +43,16 @@ type updater struct {
 	base, current, path string
 	progress            func(string, int64, int64)
 	expected            string
+}
+
+type progressWriter func([]byte) (int, error)
+
+func (w progressWriter) Write(p []byte) (int, error) { return w(p) }
+
+func (u updater) report(phase string, n, total int64) {
+	if u.progress != nil {
+		u.progress(phase, n, total)
+	}
 }
 
 // Run 在 check 模式只下载清单。target 为空时选择最新稳定版。

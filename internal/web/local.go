@@ -16,19 +16,8 @@ type LocalConfigBody struct {
 	RestartRequired bool          `json:"restart_required,omitempty" doc:"保存后为 true，提示监听地址、存储路径等启动项需重启生效"`
 }
 
-// LocalConfigOutput 包装本机配置响应。
-type LocalConfigOutput struct {
-	Body LocalConfigBody
-}
-
-// SaveLocalConfigInput 定义本机配置写入请求。
-type SaveLocalConfigInput struct {
+type saveLocalConfigInput struct {
 	Body config.Config
-}
-
-// LocalDoctorOutput 包装本机健康检查结果。
-type LocalDoctorOutput struct {
-	Body DoctorResult
 }
 
 // LocalBackupBody 定义本机备份目标路径。
@@ -36,22 +25,16 @@ type LocalBackupBody struct {
 	Path string `json:"path" minLength:"1" doc:"目标快照路径，文件已存在时拒绝覆盖"`
 }
 
-// LocalBackupInput 定义本机备份输入。
-type LocalBackupInput struct {
+type localBackupInput struct {
 	Body LocalBackupBody
 }
 
-// LocalBackupOutput 包装本机备份结果。
-type LocalBackupOutput struct {
-	Body LocalBackupBody
-}
-
-func (h *Handler) opLocalGetConfig(ctx context.Context, _ *struct{}) (*LocalConfigOutput, error) {
+func (h *Handler) opLocalGetConfig(ctx context.Context, _ *struct{}) (*bodyOutput[LocalConfigBody], error) {
 	cfg, err := h.opts.LocalAdmin.LoadConfig()
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	return &LocalConfigOutput{
+	return &bodyOutput[LocalConfigBody]{
 		Body: LocalConfigBody{
 			Path:   h.opts.LocalAdmin.ConfigPath(),
 			Config: cfg,
@@ -59,7 +42,7 @@ func (h *Handler) opLocalGetConfig(ctx context.Context, _ *struct{}) (*LocalConf
 	}, nil
 }
 
-func (h *Handler) opLocalSaveConfig(ctx context.Context, input *SaveLocalConfigInput) (*LocalConfigOutput, error) {
+func (h *Handler) opLocalSaveConfig(ctx context.Context, input *saveLocalConfigInput) (*bodyOutput[LocalConfigBody], error) {
 	ai := authFromContext(ctx)
 	if err := h.opts.LocalAdmin.SaveConfig(input.Body); err != nil {
 		return nil, h.toHumaError(ctx, domain.Invalid("config", err.Error()))
@@ -75,7 +58,7 @@ func (h *Handler) opLocalSaveConfig(ctx context.Context, input *SaveLocalConfigI
 		SessionID: ai.Session.ID,
 		Detail:    "local config.toml updated",
 	}, h.now())
-	return &LocalConfigOutput{
+	return &bodyOutput[LocalConfigBody]{
 		Body: LocalConfigBody{
 			Path:            h.opts.LocalAdmin.ConfigPath(),
 			Config:          saved,
@@ -84,15 +67,15 @@ func (h *Handler) opLocalSaveConfig(ctx context.Context, input *SaveLocalConfigI
 	}, nil
 }
 
-func (h *Handler) opLocalDoctor(ctx context.Context, _ *struct{}) (*LocalDoctorOutput, error) {
+func (h *Handler) opLocalDoctor(ctx context.Context, _ *struct{}) (*bodyOutput[DoctorResult], error) {
 	res, err := h.opts.LocalAdmin.Doctor(ctx)
 	if err != nil {
 		return nil, h.toHumaError(ctx, err)
 	}
-	return &LocalDoctorOutput{Body: res}, nil
+	return &bodyOutput[DoctorResult]{Body: res}, nil
 }
 
-func (h *Handler) opLocalBackup(ctx context.Context, input *LocalBackupInput) (*LocalBackupOutput, error) {
+func (h *Handler) opLocalBackup(ctx context.Context, input *localBackupInput) (*bodyOutput[LocalBackupBody], error) {
 	target := strings.TrimSpace(input.Body.Path)
 	if target == "" {
 		return nil, h.toHumaError(ctx, domain.Invalid("path", "请指定备份目标文件路径"))
@@ -100,5 +83,5 @@ func (h *Handler) opLocalBackup(ctx context.Context, input *LocalBackupInput) (*
 	if err := h.opts.LocalAdmin.Backup(ctx, target); err != nil {
 		return nil, h.toHumaError(ctx, domain.Invalid("path", err.Error()))
 	}
-	return &LocalBackupOutput{Body: LocalBackupBody{Path: target}}, nil
+	return &bodyOutput[LocalBackupBody]{Body: LocalBackupBody{Path: target}}, nil
 }

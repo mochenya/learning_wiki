@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -25,16 +26,16 @@ func init() {
 	huma.NewError = newHumaProblemError
 }
 
+type bodyOutput[T any] struct{ Body T }
+
 // ProblemError 桥接 domain.Problem 与 huma.StatusError，保持错误响应契约一致。
 type ProblemError struct {
 	status int
 	domain.Problem
 }
 
-// Error 实现 error 接口。
 func (e *ProblemError) Error() string { return e.Message }
 
-// GetStatus 实现 huma.StatusError 接口。
 func (e *ProblemError) GetStatus() int { return e.status }
 
 func newHumaProblemError(status int, msg string, errs ...error) huma.StatusError {
@@ -103,7 +104,7 @@ func httpStatusToProblemCode(status int) string {
 	case http.StatusTooManyRequests:
 		return "RATE_LIMITED"
 	case http.StatusServiceUnavailable:
-		return "AUTH_NOT_CONFIGURED"
+		return "SERVICE_UNAVAILABLE"
 	default:
 		return "INTERNAL_ERROR"
 	}
@@ -123,7 +124,7 @@ func problemHTTPStatus(code string) int {
 		return http.StatusConflict
 	case "RATE_LIMITED":
 		return http.StatusTooManyRequests
-	case "AUTH_NOT_CONFIGURED":
+	case "AUTH_NOT_CONFIGURED", "SERVICE_UNAVAILABLE":
 		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError
@@ -169,16 +170,7 @@ func ExportOpenAPI(includeLocal bool) ([]byte, error) {
 	r := gin.New()
 	api := humagin.New(r, newHumaConfig("v1"))
 	stub := &Handler{api: api}
-	publicGroup := huma.NewGroup(api, "/api/v1")
-	readGroup := huma.NewGroup(api, "/api/v1")
-	writeGroup := huma.NewGroup(api, "/api/v1")
-	adminGroup := huma.NewGroup(api, "/api/v1")
-	var localGroup huma.API
-	if includeLocal {
-		localGroup = huma.NewGroup(api, "/api/v1/local")
-	}
-	stub.registerWikiRoutes(readGroup, writeGroup)
-	stub.registerAuthAndAdminRoutes(publicGroup, adminGroup, localGroup)
+	stub.registerAPIRoutes(includeLocal, false)
 
 	raw, err := api.OpenAPI().MarshalJSON()
 	if err != nil {
@@ -192,23 +184,11 @@ func ExportOpenAPI(includeLocal bool) ([]byte, error) {
 func embeddedRequestBody(fileName, desc string) *huma.RequestBody {
 	raw, err := docs.Schemas.ReadFile(fileName)
 	if err != nil {
-		return &huma.RequestBody{
-			Description: desc,
-			Required:    true,
-			Content: map[string]*huma.MediaType{
-				"application/json": {Schema: &huma.Schema{Type: huma.TypeObject}},
-			},
-		}
+		panic(fmt.Sprintf("web: 读取内嵌请求体 Schema %q 失败: %v", fileName, err))
 	}
 	var obj map[string]any
 	if err := json.Unmarshal(raw, &obj); err != nil {
-		return &huma.RequestBody{
-			Description: desc,
-			Required:    true,
-			Content: map[string]*huma.MediaType{
-				"application/json": {Schema: &huma.Schema{Type: huma.TypeObject}},
-			},
-		}
+		panic(fmt.Sprintf("web: 解析内嵌请求体 Schema %q 失败: %v", fileName, err))
 	}
 	defs, _ := obj["$defs"].(map[string]any)
 	return &huma.RequestBody{

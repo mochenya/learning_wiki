@@ -121,6 +121,29 @@ func (s *Store) CreateSession(ctx context.Context, in CreateSessionInput, now ti
 	}, nil
 }
 
+const sessionColumns = "id, token_fp, device_name, user_agent, created_ip, last_ip, created_at, last_seen_at, expires_at"
+
+type sessionScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanSession(row sessionScanner) (WebSession, error) {
+	var sess WebSession
+	var createdUnix, lastSeenUnix, expiresUnix int64
+	if err := row.Scan(
+		&sess.ID, &sess.TokenFP, &sess.DeviceName, &sess.UserAgent,
+		&sess.CreatedIP, &sess.LastIP, &createdUnix, &lastSeenUnix, &expiresUnix,
+	); err != nil {
+		return WebSession{}, err
+	}
+	sess.CreatedAt = formatUnix(createdUnix)
+	sess.LastSeenAt = formatUnix(lastSeenUnix)
+	sess.ExpiresAt = formatUnix(expiresUnix)
+	sess.LastSeenUnix = lastSeenUnix
+	sess.ExpiresUnix = expiresUnix
+	return sess, nil
+}
+
 // LookupSession 通过 Cookie 原文验证会话是否有效，同时核对允许的主密钥指纹集合。
 func (s *Store) LookupSession(ctx context.Context, rawToken string, validFPs []string, now time.Time) (WebSession, bool, error) {
 	if rawToken == "" || len(validFPs) == 0 {
@@ -128,27 +151,20 @@ func (s *Store) LookupSession(ctx context.Context, rawToken string, validFPs []s
 	}
 	hash := HashSessionToken(rawToken)
 	nowUnix := now.UTC().Unix()
-	var sess WebSession
-	var createdUnix, lastSeenUnix, expiresUnix int64
-	err := s.db.QueryRowContext(ctx,
-		"SELECT id, token_fp, device_name, user_agent, created_ip, last_ip, created_at, last_seen_at, expires_at FROM web_sessions WHERE token_hash = ?",
+	sess, err := scanSession(s.db.QueryRowContext(ctx,
+		"SELECT "+sessionColumns+" FROM web_sessions WHERE token_hash = ?",
 		hash,
-	).Scan(&sess.ID, &sess.TokenFP, &sess.DeviceName, &sess.UserAgent, &sess.CreatedIP, &sess.LastIP, &createdUnix, &lastSeenUnix, &expiresUnix)
+	))
 	if errors.Is(err, sql.ErrNoRows) {
 		return WebSession{}, false, nil
 	}
 	if err != nil {
 		return WebSession{}, false, err
 	}
-	if expiresUnix <= nowUnix || !slices.Contains(validFPs, sess.TokenFP) {
+	if sess.ExpiresUnix <= nowUnix || !slices.Contains(validFPs, sess.TokenFP) {
 		_, _ = s.db.ExecContext(ctx, "DELETE FROM web_sessions WHERE id = ?", sess.ID)
 		return WebSession{}, false, nil
 	}
-	sess.CreatedAt = formatUnix(createdUnix)
-	sess.LastSeenAt = formatUnix(lastSeenUnix)
-	sess.ExpiresAt = formatUnix(expiresUnix)
-	sess.LastSeenUnix = lastSeenUnix
-	sess.ExpiresUnix = expiresUnix
 	return sess, true, nil
 }
 
@@ -168,31 +184,27 @@ func (s *Store) RenameSession(ctx context.Context, id, deviceName string, validF
 	if name == "" || utf8.RuneCountInString(name) > 64 {
 		return WebSession{}, false, domain.Invalid("device_name", "设备备注长度需在 1 到 64 个字符之间")
 	}
+	if len(validFPs) == 0 {
+		return WebSession{}, false, nil
+	}
 	nowUnix := now.UTC().Unix()
-	var sess WebSession
-	var createdUnix, lastSeenUnix, expiresUnix int64
-	err := s.db.QueryRowContext(ctx,
-		"SELECT id, token_fp, device_name, user_agent, created_ip, last_ip, created_at, last_seen_at, expires_at FROM web_sessions WHERE id = ? AND expires_at > ?",
+	sess, err := scanSession(s.db.QueryRowContext(ctx,
+		"SELECT "+sessionColumns+" FROM web_sessions WHERE id = ? AND expires_at > ?",
 		id, nowUnix,
-	).Scan(&sess.ID, &sess.TokenFP, &sess.DeviceName, &sess.UserAgent, &sess.CreatedIP, &sess.LastIP, &createdUnix, &lastSeenUnix, &expiresUnix)
+	))
 	if errors.Is(err, sql.ErrNoRows) {
 		return WebSession{}, false, nil
 	}
 	if err != nil {
 		return WebSession{}, false, err
 	}
-	if len(validFPs) > 0 && !slices.Contains(validFPs, sess.TokenFP) {
+	if !slices.Contains(validFPs, sess.TokenFP) {
 		return WebSession{}, false, nil
 	}
 	if _, err := s.db.ExecContext(ctx, "UPDATE web_sessions SET device_name = ? WHERE id = ?", name, id); err != nil {
 		return WebSession{}, false, err
 	}
 	sess.DeviceName = name
-	sess.CreatedAt = formatUnix(createdUnix)
-	sess.LastSeenAt = formatUnix(lastSeenUnix)
-	sess.ExpiresAt = formatUnix(expiresUnix)
-	sess.LastSeenUnix = lastSeenUnix
-	sess.ExpiresUnix = expiresUnix
 	return sess, true, nil
 }
 
@@ -200,9 +212,12 @@ func (s *Store) RenameSession(ctx context.Context, id, deviceName string, validF
 func (s *Store) ListSessions(ctx context.Context, currentID string, validFPs []string, now time.Time) ([]WebSession, error) {
 	nowUnix := now.UTC().Unix()
 	_, _ = s.db.ExecContext(ctx, "DELETE FROM web_sessions WHERE expires_at <= ?", nowUnix)
+	if len(validFPs) == 0 {
+		return []WebSession{}, nil
+	}
 
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT id, token_fp, device_name, user_agent, created_ip, last_ip, created_at, last_seen_at, expires_at FROM web_sessions WHERE expires_at > ? ORDER BY last_seen_at DESC, created_at DESC",
+		"SELECT "+sessionColumns+" FROM web_sessions WHERE expires_at > ? ORDER BY last_seen_at DESC, created_at DESC",
 		nowUnix,
 	)
 	if err != nil {
@@ -211,19 +226,13 @@ func (s *Store) ListSessions(ctx context.Context, currentID string, validFPs []s
 	defer rows.Close()
 	items := []WebSession{}
 	for rows.Next() {
-		var sess WebSession
-		var createdUnix, lastSeenUnix, expiresUnix int64
-		if err := rows.Scan(&sess.ID, &sess.TokenFP, &sess.DeviceName, &sess.UserAgent, &sess.CreatedIP, &sess.LastIP, &createdUnix, &lastSeenUnix, &expiresUnix); err != nil {
+		sess, err := scanSession(rows)
+		if err != nil {
 			return nil, err
 		}
-		if len(validFPs) > 0 && !slices.Contains(validFPs, sess.TokenFP) {
+		if !slices.Contains(validFPs, sess.TokenFP) {
 			continue
 		}
-		sess.CreatedAt = formatUnix(createdUnix)
-		sess.LastSeenAt = formatUnix(lastSeenUnix)
-		sess.ExpiresAt = formatUnix(expiresUnix)
-		sess.LastSeenUnix = lastSeenUnix
-		sess.ExpiresUnix = expiresUnix
 		sess.Current = sess.ID == currentID
 		items = append(items, sess)
 	}

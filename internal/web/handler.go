@@ -1,3 +1,4 @@
+// Package web 提供面向浏览器的 Web API v1、有状态会话鉴权与静态页面托管。
 package web
 
 import (
@@ -33,10 +34,16 @@ import (
 )
 
 type requestContextKey struct{}
+type clientIPContextKey struct{}
 
 func requestFromContext(ctx context.Context) *http.Request {
 	r, _ := ctx.Value(requestContextKey{}).(*http.Request)
 	return r
+}
+
+func clientIPFromContext(ctx context.Context) string {
+	ip, _ := ctx.Value(clientIPContextKey{}).(string)
+	return ip
 }
 
 // DoctorResult 描述本地模式下的健康检查结果。
@@ -140,24 +147,7 @@ func NewHandler(opts Options) (*Handler, error) {
 	)
 
 	h.api = humagin.New(router, newHumaConfig(buildinfo.Version))
-
-	publicGroup := huma.NewGroup(h.api, "/api/v1")
-	readGroup := huma.NewGroup(h.api, "/api/v1")
-	readGroup.UseMiddleware(h.humaRequireRead)
-	writeGroup := huma.NewGroup(h.api, "/api/v1")
-	writeGroup.UseMiddleware(h.humaRequireWrite)
-	adminGroup := huma.NewGroup(h.api, "/api/v1")
-	adminGroup.UseMiddleware(h.humaRequireAdmin)
-
-	var localGroup huma.API
-	if opts.LocalMode && opts.LocalAdmin != nil {
-		lg := huma.NewGroup(h.api, "/api/v1/local")
-		lg.UseMiddleware(h.humaRequireAdmin)
-		localGroup = lg
-	}
-
-	h.registerWikiRoutes(readGroup, writeGroup)
-	h.registerAuthAndAdminRoutes(publicGroup, adminGroup, localGroup)
+	h.registerAPIRoutes(opts.LocalMode && opts.LocalAdmin != nil, true)
 
 	if opts.LocalMode {
 		router.GET("/auth/local", h.handleLocalBootstrap)
@@ -166,6 +156,30 @@ func NewHandler(opts Options) (*Handler, error) {
 	router.NoRoute(h.handleNoRoute)
 
 	return h, nil
+}
+
+func (h *Handler) registerAPIRoutes(includeLocal, withAuth bool) {
+	publicGroup := huma.NewGroup(h.api, "/api/v1")
+	readGroup := huma.NewGroup(h.api, "/api/v1")
+	writeGroup := huma.NewGroup(h.api, "/api/v1")
+	adminGroup := huma.NewGroup(h.api, "/api/v1")
+	if withAuth {
+		readGroup.UseMiddleware(h.humaRequireRead)
+		writeGroup.UseMiddleware(h.humaRequireWrite)
+		adminGroup.UseMiddleware(h.humaRequireAdmin)
+	}
+
+	var localGroup huma.API
+	if includeLocal {
+		lg := huma.NewGroup(h.api, "/api/v1/local")
+		if withAuth {
+			lg.UseMiddleware(h.humaRequireAdmin)
+		}
+		localGroup = lg
+	}
+
+	h.registerWikiRoutes(readGroup, writeGroup)
+	h.registerAuthAndAdminRoutes(publicGroup, adminGroup, localGroup)
 }
 
 // ServeHTTP 实现标准库 http.Handler，便于直接挂载到现有 HTTP 服务复用端口。
@@ -247,6 +261,7 @@ func (h *Handler) requestContextAndLogMiddleware() gin.HandlerFunc {
 
 		ctx := logging.WithRequestID(c.Request.Context(), reqID)
 		ctx = context.WithValue(ctx, requestContextKey{}, c.Request)
+		ctx = context.WithValue(ctx, clientIPContextKey{}, ip)
 		c.Request = c.Request.WithContext(ctx)
 
 		c.Next()
@@ -373,7 +388,7 @@ func (h *Handler) handleNoRoute(c *gin.Context) {
 <body style="font-family:system-ui,-apple-system,sans-serif;max-width:640px;margin:4rem auto;padding:0 1.25rem;line-height:1.6;">
 <h1>%s</h1>
 <p>%s</p>
-<p>Web API v1（Gin + Huma v2）已就绪，前端界面接入中。可访问 <a href="/api/v1/meta">/api/v1/meta</a> 或登录后查看 <a href="/docs">/docs</a>。</p>
+<p>Web API v1 已就绪，当前二进制未内嵌前端构建产物（可通过 <code>make build-all</code> 构建完整版）。可访问 <a href="/api/v1/meta">/api/v1/meta</a> 或登录后查看 <a href="/docs">/docs</a>。</p>
 </body>
 </html>
 `, title, title, subtitle)

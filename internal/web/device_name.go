@@ -1,4 +1,3 @@
-// Package web 提供面向浏览器的 Web API v1、有状态会话鉴权与静态页面托管。
 package web
 
 import (

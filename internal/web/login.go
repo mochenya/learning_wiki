@@ -29,19 +29,13 @@ type MetaBody struct {
 	Version         string `json:"version,omitempty" doc:"程序构建版本，仅管理员登录后返回"`
 }
 
-// MetaOutput 包装元信息响应。
-type MetaOutput struct {
-	Body MetaBody
-}
-
 // LoginBody 描述登录请求体。
 type LoginBody struct {
 	Token      string `json:"token" minLength:"1" doc:"与服务端 LEARNINGWIKI_TOKEN 一致的静态访问密钥"`
 	DeviceName string `json:"device_name,omitempty" maxLength:"64" doc:"可选自定义设备备注名（如“主力笔记本”）；留空时由 User-Agent 自动识别"`
 }
 
-// LoginInput 定义 POST /api/v1/auth/login 输入。
-type LoginInput struct {
+type loginInput struct {
 	Body LoginBody
 }
 
@@ -51,14 +45,12 @@ type LoginResultBody struct {
 	ExpiresAt string `json:"expires_at" format:"date-time" doc:"会话过期时间（RFC3339）"`
 }
 
-// LoginOutput 包装登录响应并下发 HttpOnly 会话 Cookie。
-type LoginOutput struct {
+type loginOutput struct {
 	SetCookie http.Cookie `header:"Set-Cookie"`
 	Body      LoginResultBody
 }
 
-// LogoutOutput 包装退出登录响应并清空 Cookie。
-type LogoutOutput struct {
+type logoutOutput struct {
 	SetCookie http.Cookie `header:"Set-Cookie"`
 }
 
@@ -100,7 +92,7 @@ func (h *Handler) handleLocalBootstrap(c *gin.Context) {
 	c.Redirect(http.StatusFound, "/")
 }
 
-func (h *Handler) opMeta(ctx context.Context, _ *struct{}) (*MetaOutput, error) {
+func (h *Handler) opMeta(ctx context.Context, _ *struct{}) (*bodyOutput[MetaBody], error) {
 	ai := authFromContext(ctx)
 	body := MetaBody{
 		Authenticated:   ai.Authenticated,
@@ -116,10 +108,10 @@ func (h *Handler) opMeta(ctx context.Context, _ *struct{}) (*MetaOutput, error) 
 		body.Mode = h.opts.Mode
 		body.Version = buildinfo.Version
 	}
-	return &MetaOutput{Body: body}, nil
+	return &bodyOutput[MetaBody]{Body: body}, nil
 }
 
-func (h *Handler) opLogin(ctx context.Context, input *LoginInput) (*LoginOutput, error) {
+func (h *Handler) opLogin(ctx context.Context, input *loginInput) (*loginOutput, error) {
 	ai := authFromContext(ctx)
 	now := h.now()
 	if !h.loginLimiter.allow(ai.IP, now) {
@@ -176,7 +168,7 @@ func (h *Handler) opLogin(ctx context.Context, input *LoginInput) (*LoginOutput,
 		UserAgent: ai.UserAgent,
 		SessionID: sess.ID,
 	}, now)
-	return &LoginOutput{
+	return &loginOutput{
 		SetCookie: h.buildSessionCookie(requestFromContext(ctx), rawToken, ttl),
 		Body: LoginResultBody{
 			SessionID: sess.ID,
@@ -185,7 +177,7 @@ func (h *Handler) opLogin(ctx context.Context, input *LoginInput) (*LoginOutput,
 	}, nil
 }
 
-func (h *Handler) opLogout(ctx context.Context, _ *struct{}) (*LogoutOutput, error) {
+func (h *Handler) opLogout(ctx context.Context, _ *struct{}) (*logoutOutput, error) {
 	ai := authFromContext(ctx)
 	if _, err := h.state.RevokeSession(ctx, ai.Session.ID); err != nil {
 		return nil, h.toHumaError(ctx, err)
@@ -196,7 +188,7 @@ func (h *Handler) opLogout(ctx context.Context, _ *struct{}) (*LogoutOutput, err
 		UserAgent: ai.UserAgent,
 		SessionID: ai.Session.ID,
 	}, h.now())
-	return &LogoutOutput{
+	return &logoutOutput{
 		SetCookie: h.buildClearCookie(requestFromContext(ctx)),
 	}, nil
 }
