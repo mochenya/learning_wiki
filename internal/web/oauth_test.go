@@ -21,7 +21,7 @@ func TestOAuthAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = m.Start(t.Context(), transport.Server(svc), transport.HTTPOptions{StaticToken: token, WebHandler: h, PublicURL: "https://wiki.example.com/mcp"}); err != nil {
+	if err = m.Start(t.Context(), transport.Server(svc, transport.ServerOptions{}), transport.HTTPOptions{StaticToken: token, WebHandler: h, PublicURL: "https://wiki.example.com/mcp"}); err != nil {
 		t.Fatal(err)
 	}
 	var cookie *http.Cookie

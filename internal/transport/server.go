@@ -1,4 +1,5 @@
-// Package transport 在 MCP 协议与共享业务用例之间转换请求和结果。
+// Package transport 负责 MCP 协议与共享业务用例之间的转换，以及远程 MCP 客户端、
+// Streamable HTTP 承载、OAuth 2.1 资源服务器鉴权与热重载、健康探针和 Web 入口挂载。
 package transport
 
 import (
@@ -18,26 +19,22 @@ import (
 	"learningwiki/internal/logging"
 )
 
-// Server 注册共享业务工具，管理命令仅在本地 CLI 可用。
-// 未传入日志器时仅将未预期的内部错误写入 stderr，避免干扰 stdio 协议输出。
-func Server(service *app.Service) *mcp.Server {
-	return ServerWithLogger(service, nil)
+// ServerOptions 配置 MCP 服务的结构化日志器与脱敏调用审计记录器。
+type ServerOptions struct {
+	Logger   *slog.Logger
+	Recorder audit.MCPCallRecorder
 }
 
-// ServerWithLogger 注册共享业务工具并接入结构化日志（严禁打印工具入参或学习正文）。
-func ServerWithLogger(service *app.Service, logger *slog.Logger) *mcp.Server {
-	return ServerWithLoggerAndRecorder(service, logger, nil)
-}
-
-// ServerWithLoggerAndRecorder 注册共享业务工具，并在提供记录器时保存脱敏的 MCP 调用元数据。
-func ServerWithLoggerAndRecorder(service *app.Service, logger *slog.Logger, recorder audit.MCPCallRecorder) *mcp.Server {
+// Server 注册共享业务工具并接入结构化日志（严禁打印工具入参或学习正文）与可选的脱敏审计记录。
+// 管理命令仅在本地 CLI 可用；未传入日志器时仅将未预期的内部错误写入 stderr，避免干扰 stdio 协议输出。
+func Server(service *app.Service, opts ServerOptions) *mcp.Server {
+	logger := opts.Logger
 	if logger == nil {
-		logger = slog.New(logging.ContextHandler{
-			Handler: slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}),
-		})
+		logger, _ = logging.New(os.Stderr, logging.Options{Level: "error"})
 	} else {
 		logger = logging.EnsureContextHandler(logger)
 	}
+	recorder := opts.Recorder
 	server := mcp.NewServer(&mcp.Implementation{Name: "learningwiki", Version: buildinfo.Version}, &mcp.ServerOptions{Instructions: "Call get_context once per learning topic. Preserve the user's original reasoning. Preview before saving. Read full sessions before patching."})
 	for _, tool := range service.Tools() {
 		server.AddTool(&mcp.Tool{Name: tool.Name, Description: tool.Description, InputSchema: tool.Schema,

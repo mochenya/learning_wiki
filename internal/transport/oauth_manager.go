@@ -113,6 +113,14 @@ var ErrOAuthSave = errors.New("无法保存 OAuth 配置")
 // ErrOAuthLimited 表示短时间内发起过多网络检查。
 var ErrOAuthLimited = errors.New("请求过于频繁，请稍后重试")
 
+var oauthConfigErrorReplacer = strings.NewReplacer(
+	"server.public_url", "MCP 公开地址",
+	"auth.oauth.issuer", "授权服务器地址",
+	"auth.oauth.jwks_url", "公钥地址",
+	"auth.oauth.allowed_subjects", "允许访问的用户",
+	"auth.oauth.required_scopes", "必需权限",
+)
+
 func (m *OAuthManager) prepare(ctx context.Context, cfg config.OAuthConfig, source string, p *OAuthProbe) (*jwtVerifier, error) {
 	start := time.Now()
 	var c config.Config
@@ -130,13 +138,7 @@ func (m *OAuthManager) prepare(ctx context.Context, cfg config.OAuthConfig, sour
 		}
 	}
 	if err != nil {
-		err = errors.New(strings.NewReplacer(
-			"server.public_url", "MCP 公开地址",
-			"auth.oauth.issuer", "授权服务器地址",
-			"auth.oauth.jwks_url", "公钥地址",
-			"auth.oauth.allowed_subjects", "允许访问的用户",
-			"auth.oauth.required_scopes", "必需权限",
-		).Replace(err.Error()))
+		err = errors.New(oauthConfigErrorReplacer.Replace(err.Error()))
 		p.step("config", "failed", err.Error(), start)
 		return nil, err
 	}
@@ -184,12 +186,15 @@ func (m *OAuthManager) build(request context.Context, s OAuthSnapshot) (*oauthRu
 	}
 	s.PublicURL = opts.PublicURL
 	s.StaticTokenEnabled = opts.StaticToken != ""
-	s.Status = OAuthStatus{State: "disabled"}
-	next := &oauthRuntime{snapshot: s, handler: h, cancel: cancel}
+	var keys *signingKeys
 	if v != nil {
-		next.keys = v.keys
+		// Current() 每次仍会读取 keys 的实时快照，此处先写入初始状态以避免快照误呈现 disabled。
+		s.Status = v.keys.snapshot()
+		keys = v.keys
+	} else {
+		s.Status = OAuthStatus{State: "disabled"}
 	}
-	return next, nil
+	return &oauthRuntime{snapshot: s, handler: h, keys: keys, cancel: cancel}, nil
 }
 
 // Apply 先构建候选，持久化成功后才切换。nil 恢复启动时的文件配置。

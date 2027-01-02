@@ -89,7 +89,7 @@ func newTestMCPServer(t *testing.T) *mcp.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Server(svc)
+	return Server(svc, ServerOptions{})
 }
 
 func TestOAuthResourceServerAndDualTrack(t *testing.T) {

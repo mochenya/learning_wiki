@@ -88,7 +88,12 @@ func usableKey(key jwkset.JWK) bool {
 // KeyReplaceAll 在首次加载和每次轮换时记录真正进入缓存的公钥。
 // 空集合可能意味着撤销全部密钥，必须同步清空旧缓存。
 func (s *signingKeys) KeyReplaceAll(ctx context.Context, keys []jwkset.JWK) error {
-	filtered := slices.DeleteFunc(keys, func(k jwkset.JWK) bool { return !usableKey(k) })
+	filtered := make([]jwkset.JWK, 0, len(keys))
+	for _, k := range keys {
+		if usableKey(k) {
+			filtered = append(filtered, k)
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.Storage.KeyReplaceAll(ctx, filtered); err != nil {

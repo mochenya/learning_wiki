@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -67,7 +66,7 @@ func newJWTVerifier(ctx context.Context, publicURL string, oauthCfg config.OAuth
 	jwksURL := oauthCfg.JWKSURL
 	if jwksURL == "" {
 		meta, err := auth.GetAuthServerMetadata(ctx, oauthCfg.Issuer, client)
-		if err != nil || meta == nil || meta.Issuer != oauthCfg.Issuer || validateJWKSURL(meta.JWKSURI) != nil {
+		if err != nil || meta == nil || meta.Issuer != oauthCfg.Issuer || config.CheckEndpointURL(meta.JWKSURI, true) != nil {
 			msg := "无法发现公钥地址，请检查 Issuer 与授权服务器元数据"
 			probe.step("discovery", "failed", msg, start)
 			return nil, errors.New(msg)
@@ -237,17 +236,4 @@ func protectedResourceMetadataInfo(publicURL string) (metadataURL, metadataPath,
 	metadataPath = "/.well-known/oauth-protected-resource" + trimmedPath
 	metadataURL = publicOrigin + metadataPath
 	return metadataURL, metadataPath, publicOrigin, nil
-}
-
-func validateJWKSURL(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
-		return errors.New("URL 格式非法")
-	}
-	host := u.Hostname()
-	isLoopback := host == "localhost" || net.ParseIP(host).IsLoopback()
-	if u.Scheme == "https" || u.Scheme == "http" && isLoopback {
-		return nil
-	}
-	return errors.New("必须使用 HTTPS（仅回环允许 HTTP）")
 }

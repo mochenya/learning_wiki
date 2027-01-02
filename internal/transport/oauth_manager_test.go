@@ -2,6 +2,8 @@ package transport
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"errors"
 	"net/http/httptest"
 	"net/netip"
@@ -10,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MicahParks/jwkset"
 	"github.com/golang-jwt/jwt/v5"
 
 	"learningwiki/internal/config"
@@ -65,6 +68,9 @@ func TestOAuthHotSwap(t *testing.T) {
 	if err != nil || snapshot.Status.State != "ready" || snapshot.Revision != 1 {
 		t.Fatalf("%+v %v", snapshot, err)
 	}
+	if m.current.snapshot.Status.State != "ready" {
+		t.Fatalf("build snapshot status = %+v, want ready", m.current.snapshot.Status)
+	}
 	check(true)
 	broken := cfg
 	broken.JWKSURL = idp.server.URL + "/bad"
@@ -106,5 +112,35 @@ func TestOAuthPublicAddresses(t *testing.T) {
 	if conn, err := dialOAuth(context.Background(), "tcp", "127.0.0.1:443"); err == nil {
 		conn.Close()
 		t.Fatal("dialed loopback")
+	}
+}
+
+func TestSigningKeysReplaceAllPreservesInputSlice(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encKey, err := jwkset.NewJWKFromKey(&key.PublicKey, jwkset.JWKOptions{
+		Metadata: jwkset.JWKMetadataOptions{KID: "enc-key", USE: jwkset.UseEnc},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sigKey, err := jwkset.NewJWKFromKey(&key.PublicKey, jwkset.JWKOptions{
+		Metadata: jwkset.JWKMetadataOptions{KID: "sig-key", USE: jwkset.UseSig, ALG: jwkset.AlgRS256},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := []jwkset.JWK{encKey, sigKey}
+	sk := &signingKeys{Storage: jwkset.NewMemoryStorage()}
+	if err := sk.KeyReplaceAll(t.Context(), input); err != nil {
+		t.Fatalf("KeyReplaceAll: %v", err)
+	}
+	if got := sk.snapshot(); got.State != "ready" || got.KeyCount != 1 {
+		t.Fatalf("snapshot = %+v, want ready with 1 key", got)
+	}
+	if input[0].Marshal().KID != "enc-key" || input[1].Marshal().KID != "sig-key" {
+		t.Fatalf("input slice mutated: [%q, %q]", input[0].Marshal().KID, input[1].Marshal().KID)
 	}
 }

@@ -3,11 +3,9 @@ package transport
 import (
 	"context"
 	"crypto/subtle"
-	"errors"
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,12 +16,6 @@ import (
 	"learningwiki/internal/httpx"
 	"learningwiki/internal/logging"
 )
-
-// Handler 保护整个 /mcp，包括初始化和工具发现。无凭据时不接受请求。
-func Handler(server *mcp.Server, token string) http.Handler {
-	h, _ := NewHTTPHandler(context.Background(), server, HTTPOptions{StaticToken: token})
-	return h
-}
 
 // NewHTTPHandler 构建 Streamable HTTP 入口；启用 OAuth 时公开 RFC 9728 元数据并支持与静态 Token 双轨鉴权。
 func NewHTTPHandler(ctx context.Context, server *mcp.Server, opts HTTPOptions) (http.Handler, error) {
@@ -47,17 +39,43 @@ func buildHTTPHandler(server *mcp.Server, opts HTTPOptions, jwtv *jwtVerifier) (
 	mux := http.NewServeMux()
 	registerHealthRoutes(mux, opts.ReadyCheck, healthLogger)
 
-	var publicOrigin string
-	if opts.PublicURL != "" {
-		u, err := url.Parse(opts.PublicURL)
-		if err != nil || u.Scheme == "" || u.Host == "" {
-			return nil, errors.New("server.public_url 无效")
+	var metadataURL, metadataPath, publicOrigin string
+	if opts.PublicURL != "" || opts.OAuth.Enabled {
+		var err error
+		metadataURL, metadataPath, publicOrigin, err = protectedResourceMetadataInfo(opts.PublicURL)
+		if err != nil {
+			return nil, err
 		}
-		publicOrigin = u.Scheme + "://" + u.Host
 	}
 
-	if !opts.OAuth.Enabled {
-		staticProtected := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var protected http.Handler
+	if opts.OAuth.Enabled {
+		prm := &oauthex.ProtectedResourceMetadata{
+			Resource:               opts.PublicURL,
+			AuthorizationServers:   []string{opts.OAuth.Issuer},
+			ScopesSupported:        opts.OAuth.RequiredScopes,
+			BearerMethodsSupported: []string{"header"},
+		}
+		prmHandler := auth.ProtectedResourceMetadataHandler(prm)
+		// 同时挂根路径与路径后缀，兼容严格 RFC 9728 客户端和回退根路径的客户端；
+		// 不限制 HTTP 方法前缀，以保留 ProtectedResourceMetadataHandler 内置的 OPTIONS CORS 预检响应。
+		seen := map[string]struct{}{}
+		for _, p := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", metadataPath} {
+			if _, ok := seen[p]; ok {
+				continue
+			}
+			seen[p] = struct{}{}
+			mux.Handle(p, prmHandler)
+		}
+
+		verifier := newDualVerifier(opts.StaticToken, opts.OAuth.RequiredScopes, jwtv)
+		protected = auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
+			ResourceMetadataURL: metadataURL,
+			Scopes:              opts.OAuth.RequiredScopes,
+			ClockSkew:           oauthClockSkew,
+		})(mcpHandler)
+	} else {
+		protected = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if opts.StaticToken == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+opts.StaticToken)) != 1 {
 				if r.Header.Get("Authorization") == "" {
 					setMCPRejectReason(r.Context(), "missing_authorization")
@@ -71,41 +89,8 @@ func buildHTTPHandler(server *mcp.Server, opts HTTPOptions, jwtv *jwtVerifier) (
 			setMCPAuthMethod(r.Context(), "static_token")
 			mcpHandler.ServeHTTP(w, r)
 		})
-		mux.Handle("/mcp", mcpAccessLogMiddleware(mcpLogger, opts.TrustedProxies, originGuard(publicOrigin, staticProtected)))
-		if opts.WebHandler != nil {
-			mux.Handle("/", opts.WebHandler)
-		}
-		return mux, nil
 	}
 
-	metadataURL, metadataPath, publicOrigin, err := protectedResourceMetadataInfo(opts.PublicURL)
-	if err != nil {
-		return nil, err
-	}
-	prm := &oauthex.ProtectedResourceMetadata{
-		Resource:               opts.PublicURL,
-		AuthorizationServers:   []string{opts.OAuth.Issuer},
-		ScopesSupported:        opts.OAuth.RequiredScopes,
-		BearerMethodsSupported: []string{"header"},
-	}
-	prmHandler := auth.ProtectedResourceMetadataHandler(prm)
-	// 同时挂根路径与路径后缀，兼容严格 RFC 9728 客户端和回退根路径的客户端；
-	// 不限制 HTTP 方法前缀，以保留 ProtectedResourceMetadataHandler 内置的 OPTIONS CORS 预检响应。
-	seen := map[string]struct{}{}
-	for _, p := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", metadataPath} {
-		if _, ok := seen[p]; ok {
-			continue
-		}
-		seen[p] = struct{}{}
-		mux.Handle(p, prmHandler)
-	}
-
-	verifier := newDualVerifier(opts.StaticToken, opts.OAuth.RequiredScopes, jwtv)
-	protected := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
-		ResourceMetadataURL: metadataURL,
-		Scopes:              opts.OAuth.RequiredScopes,
-		ClockSkew:           oauthClockSkew,
-	})(mcpHandler)
 	mux.Handle("/mcp", mcpAccessLogMiddleware(mcpLogger, opts.TrustedProxies, originGuard(publicOrigin, protected)))
 	if opts.WebHandler != nil {
 		mux.Handle("/", opts.WebHandler)
@@ -121,21 +106,8 @@ type ServeOptions struct {
 	Logger       *slog.Logger
 }
 
-// ServeHTTP 校验配置后启动常驻服务，取消上下文时等待在途请求结束。
-func ServeHTTP(ctx context.Context, c config.Config, server *mcp.Server) error {
-	return ServeHTTPWithOptions(ctx, c, server, ServeOptions{})
-}
-
-// ServeHTTPWithWeb 在同一端口启动 MCP HTTP 服务并按需挂载 Web 入口与就绪探针。
-func ServeHTTPWithWeb(ctx context.Context, c config.Config, server *mcp.Server, webHandler http.Handler, readyCheck func(context.Context) error) error {
-	return ServeHTTPWithOptions(ctx, c, server, ServeOptions{
-		WebHandler: webHandler,
-		ReadyCheck: readyCheck,
-	})
-}
-
-// ServeHTTPWithOptions 校验配置后启动常驻 HTTP 服务，记录启停生命周期并接管底层 Server.ErrorLog。
-func ServeHTTPWithOptions(ctx context.Context, c config.Config, server *mcp.Server, opts ServeOptions) error {
+// ServeHTTP 校验配置后启动常驻 HTTP 服务，记录启停生命周期并接管底层 Server.ErrorLog，取消上下文时等待在途请求结束。
+func ServeHTTP(ctx context.Context, c config.Config, server *mcp.Server, opts ServeOptions) error {
 	if err := c.CheckListener(); err != nil {
 		return err
 	}

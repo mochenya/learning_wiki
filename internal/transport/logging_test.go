@@ -74,7 +74,7 @@ func TestMCPLoggingAuthOriginReadyAndInternalError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mcpSrv := ServerWithLogger(svc, logger.With("component", "mcp"))
+	mcpSrv := Server(svc, ServerOptions{Logger: logger.With("component", "mcp")})
 
 	staticSecret := "lw_super_secret_token_999"
 	h, err := NewHTTPHandler(ctx, mcpSrv, HTTPOptions{

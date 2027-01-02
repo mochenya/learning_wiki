@@ -117,7 +117,11 @@ func TestEntrypoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(transport.Handler(transport.Server(service), "test-token"))
+	mcpHandler, err := transport.NewHTTPHandler(ctx, transport.Server(service, transport.ServerOptions{}), transport.HTTPOptions{StaticToken: "test-token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(mcpHandler)
 	defer srv.Close()
 	for _, tc := range []struct {
 		auth, origin string

@@ -109,7 +109,10 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 	}
 	defer func() { _ = state.Close() }()
 
-	mcpServer := transport.ServerWithLoggerAndRecorder(service, rootLogger.With("component", "mcp"), state)
+	mcpServer := transport.Server(service, transport.ServerOptions{
+		Logger:   rootLogger.With("component", "mcp"),
+		Recorder: state,
+	})
 
 	manager, err := transport.NewOAuthManager(ctx, state, cfg.Auth.OAuth)
 	if err != nil {
@@ -117,7 +120,7 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 	}
 	cfg.Auth.OAuth = manager.Current().Config
 	if !cfg.Web.Enabled {
-		return transport.ServeHTTPWithOptions(ctx, cfg, mcpServer, transport.ServeOptions{OAuthManager: manager, ReadyCheck: db.Ping, Logger: rootLogger})
+		return transport.ServeHTTP(ctx, cfg, mcpServer, transport.ServeOptions{OAuthManager: manager, ReadyCheck: db.Ping, Logger: rootLogger})
 	}
 	proxies, err := cfg.ParseTrustedProxies()
 	if err != nil {
@@ -138,7 +141,7 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 		StaticToken:       token,
 		PublicURL:         cfg.Server.PublicURL,
 		TrustedProxies:    proxies,
-		ForceSecureCookie: cfg.Server.Cert != "" || strings.HasPrefix(strings.ToLower(cfg.Server.PublicURL), "https://"),
+		ForceSecureCookie: cfg.Server.Cert != "",
 		LocalMode:         false,
 		LocalAdmin:        nil,
 		StaticFS:          webui.FS(),
@@ -156,7 +159,7 @@ func serveMCPHTTP(ctx context.Context, cfg config.Config, service *app.Service, 
 		}
 		return nil
 	}
-	return transport.ServeHTTPWithOptions(ctx, cfg, mcpServer, transport.ServeOptions{
+	return transport.ServeHTTP(ctx, cfg, mcpServer, transport.ServeOptions{
 		OAuthManager: manager,
 		WebHandler:   webHandler,
 		ReadyCheck:   readyCheck,

@@ -49,7 +49,7 @@ func TestMCPAndWebCoexistOnSameHTTPHandler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux, err := transport.NewHTTPHandler(ctx, transport.Server(svc), transport.HTTPOptions{
+	mux, err := transport.NewHTTPHandler(ctx, transport.Server(svc, transport.ServerOptions{}), transport.HTTPOptions{
 		StaticToken: "lw_coexist_token",
 		WebHandler:  webHandler,
 	})

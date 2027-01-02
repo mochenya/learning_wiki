@@ -11,17 +11,37 @@ import (
 	"time"
 )
 
+var (
+	globalIPv6Unicast = netip.MustParsePrefix("2000::/3")
+	blockedOAuthCIDRs = []netip.Prefix{
+		netip.MustParsePrefix("0.0.0.0/8"),
+		netip.MustParsePrefix("100.64.0.0/10"),
+		netip.MustParsePrefix("192.0.0.0/24"),
+		netip.MustParsePrefix("192.0.2.0/24"),
+		netip.MustParsePrefix("192.88.99.0/24"),
+		netip.MustParsePrefix("198.18.0.0/15"),
+		netip.MustParsePrefix("198.51.100.0/24"),
+		netip.MustParsePrefix("203.0.113.0/24"),
+		netip.MustParsePrefix("224.0.0.0/3"),
+		netip.MustParsePrefix("2001::/23"),
+		netip.MustParsePrefix("2001:db8::/32"),
+		netip.MustParsePrefix("2002::/16"),
+		netip.MustParsePrefix("3fff::/20"),
+		netip.MustParsePrefix("168.63.129.16/32"),
+	}
+)
+
 // 在线管理只连接公网。直接拨已检查的 IP，避免校验和连接之间再次解析 DNS。
 func publicOAuthIP(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.Zone() != "" {
 		return false
 	}
-	if ip.Is6() && !netip.MustParsePrefix("2000::/3").Contains(ip) {
+	if ip.Is6() && !globalIPv6Unicast.Contains(ip) {
 		return false
 	}
-	for _, p := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3", "2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20", "168.63.129.16/32"} {
-		if netip.MustParsePrefix(p).Contains(ip) {
+	for _, p := range blockedOAuthCIDRs {
+		if p.Contains(ip) {
 			return false
 		}
 	}
