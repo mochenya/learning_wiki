@@ -22,27 +22,18 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 
 /**
  * 统一解包 openapi-fetch 响应；出现 HTTP 错误时抛出 ApiProblemError。
- *
- * @param result openapi-fetch 返回的 { data, error, response } 对象
- * @param options 可选行为控制（如登录表单自身处理 401 时跳过全局跳转）
+ * 可通过 `options.ignoreUnauthorizedCallback` 跳过全局 401 回调（刷新 meta 认证缓存）。
  */
 export function unwrapApi<T>(
   result: { data?: T; error?: unknown; response: Response },
   options?: { ignoreUnauthorizedCallback?: boolean },
 ): T {
-  if (result.error !== undefined || !result.response.ok) {
-    const retryAfter = parseRetryAfter(result.response.headers.get('Retry-After'));
-    const err = toApiProblemError(result.response.status, result.error, retryAfter);
-    if (err.status === 401 && !options?.ignoreUnauthorizedCallback) {
-      unauthorizedHandler?.();
-    }
-    throw err;
-  }
+  unwrapEmptyApi(result, options);
   return result.data as T;
 }
 
 /**
- * 处理无响应体（204 No Content）的写操作响应。
+ * 校验无响应体（204 No Content）的写操作响应；失败时抛出 ApiProblemError。
  */
 export function unwrapEmptyApi(
   result: { error?: unknown; response: Response },

@@ -22,7 +22,7 @@ export function BrandMark({
   const cleanTitle = title.trim() || 'Learning Wiki';
 
   if (variant === 'compact') {
-    const initial = cleanTitle.slice(0, 1).toUpperCase() || 'L';
+    const initial = cleanTitle.slice(0, 1).toUpperCase();
     return (
       <span
         className={cn(

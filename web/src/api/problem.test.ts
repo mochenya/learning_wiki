@@ -21,4 +21,15 @@ describe('problem helpers', () => {
     expect(err.code).toBe('UNAUTHORIZED');
     expect(getErrorMessage(err)).toContain('重新登录');
   });
+
+  it('拼接修复提示并处理非 ApiProblemError 回退', () => {
+    const withHint = toApiProblemError(400, {
+      code: 'INVALID_INPUT',
+      message: '参数不合法',
+      hint: '请检查格式',
+    });
+    expect(getErrorMessage(withHint)).toBe('参数不合法 请检查格式');
+    expect(getErrorMessage(new Error('网络中断'))).toBe('网络中断');
+    expect(getErrorMessage(null, '自定义兜底')).toBe('自定义兜底');
+  });
 });

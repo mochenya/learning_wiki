@@ -40,9 +40,15 @@ export interface ButtonProps
 }
 
 /**
- * 通用按钮组件，提供复古博物绿与圆角风格变体。
+ * 通用按钮原语；非 `asChild` 模式下默认 `type="button"`，避免在表单内误提交。
  */
-export function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
+export function Button({ className, variant, size, asChild = false, type, ...props }: ButtonProps) {
   const Comp = asChild ? Slot : 'button';
-  return <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+  return (
+    <Comp
+      type={asChild ? type : (type ?? 'button')}
+      className={cn(buttonVariants({ variant, size }), className)}
+      {...props}
+    />
+  );
 }

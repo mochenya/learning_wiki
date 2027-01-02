@@ -25,12 +25,7 @@ export class ApiProblemError extends Error {
   }
 }
 
-/**
- * 从响应头解析 Retry-After 秒数。
- *
- * @param headerValue Retry-After 原始响应头
- * @returns 正整数秒数；无法解析时返回 undefined
- */
+/** 从 Retry-After 响应头解析正整数秒数；为空或无法解析时返回 undefined。 */
 export function parseRetryAfter(headerValue: string | null): number | undefined {
   if (!headerValue) {
     return undefined;
@@ -39,13 +34,7 @@ export function parseRetryAfter(headerValue: string | null): number | undefined 
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-/**
- * 将任意错误体安全规范化为 ApiProblemError。
- *
- * @param status HTTP 状态码
- * @param errorBody 接口返回的错误载荷
- * @param retryAfterSeconds 可选限流等待秒数
- */
+/** 将任意错误体安全规范化为 ApiProblemError；非结构化响应按状态码回退默认错误。 */
 export function toApiProblemError(
   status: number,
   errorBody: unknown,
@@ -74,9 +63,7 @@ export function toApiProblemError(
   );
 }
 
-/**
- * 提取适合展示给用户的错误提示文案。
- */
+/** 提取适合展示给用户的错误提示文案，限流时附带等待秒数。 */
 export function getErrorMessage(error: unknown, fallback = '操作未能完成，请稍后重试'): string {
   if (error instanceof ApiProblemError) {
     if (error.code === 'RATE_LIMITED' && error.retryAfterSeconds) {
