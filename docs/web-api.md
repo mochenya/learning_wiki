@@ -122,7 +122,7 @@ Huma 错误工厂已覆写为与 CLI/MCP 一致的 `Problem` JSON 结构：
 | `404` | `SESSION_NOT_FOUND`、`CONCEPT_NOT_FOUND`、`NOT_FOUND` | 提示目标不存在并刷新列表 |
 | `409` | `EXPRESSION_CONFLICT`、`CONCEPT_CONFLICT`、`CONCEPT_CYCLE` | 读取最新详情解决冲突或修正父级关系 |
 | `429` | `RATE_LIMITED` | 读取 `Retry-After` 响应头，稍后重试 |
-| `503` | `AUTH_NOT_CONFIGURED` | 常驻服务为纯 OAuth 模式且未配置静态 Token，提示配置静态 Token |
+| `503` | `AUTH_NOT_CONFIGURED`、`SERVICE_UNAVAILABLE` | 未配置静态 Token 时提示配置；更新服务等子能力未启用时提示暂不可用 |
 | `500` | `INTERNAL_ERROR` | 不暴露 SQL、路径或凭据；写入超时后先查结果再决定是否重试 |
 
 ## 版本与更新
