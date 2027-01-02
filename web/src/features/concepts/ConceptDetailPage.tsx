@@ -6,13 +6,16 @@ import { getErrorMessage } from '@/api/problem';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ErrorNotice } from '@/components/ui/feedback';
 import { formatConceptLevel } from '@/lib/format';
 import { ConceptDetailContent } from './ConceptDetailContent';
-import { conceptDetailQueryOptions, conceptTreeQueryOptions } from './queries';
+import {
+  buildConceptTitleMap,
+  conceptDetailQueryOptions,
+  conceptTreeQueryOptions,
+} from './queries';
 
-/**
- * 概念全屏详情页（/concepts/$conceptId）。
- */
+/** 概念全屏详情页（/concepts/$conceptId）。 */
 export function ConceptDetailPage() {
   const { conceptId } = useParams({ from: '/_shell/concepts/$conceptId' });
   const navigate = useNavigate();
@@ -20,13 +23,10 @@ export function ConceptDetailPage() {
   const conceptQuery = useQuery(conceptDetailQueryOptions(conceptId));
   const treeQuery = useQuery(conceptTreeQueryOptions());
 
-  const conceptTitleMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const c of treeQuery.data?.items ?? []) {
-      map.set(c.id, c.title);
-    }
-    return map;
-  }, [treeQuery.data?.items]);
+  const conceptTitleMap = useMemo(
+    () => buildConceptTitleMap(treeQuery.data?.items),
+    [treeQuery.data?.items],
+  );
 
   return (
     <div className="h-full overflow-y-auto px-5 py-7 sm:px-8">
@@ -52,9 +52,7 @@ export function ConceptDetailPage() {
             <div className="h-24 animate-pulse rounded-2xl bg-paper" />
           </Card>
         ) : conceptQuery.error ? (
-          <Card className="border-rust/30 bg-rust-tint text-sm text-rust">
-            {getErrorMessage(conceptQuery.error, '未找到该概念')}
-          </Card>
+          <ErrorNotice message={getErrorMessage(conceptQuery.error, '未找到该概念')} />
         ) : conceptQuery.data ? (
           <Card className="space-y-5 p-6 sm:p-7">
             <div className="border-b border-line pb-4">

@@ -1,48 +1,30 @@
-import { omitUndefined } from '@/lib/omitUndefined';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Compass, Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Compass, Minus, Plus, RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getErrorMessage } from '@/api/problem';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { ConceptDetailContent } from '@/features/concepts/ConceptDetailContent';
+import { ErrorNotice } from '@/components/ui/feedback';
 import {
+  buildConceptTitleMap,
   conceptDetailQueryOptions,
   conceptTreeQueryOptions,
   type ConceptSummary,
 } from '@/features/concepts/queries';
-import { SessionDetailContent } from '@/features/sessions/SessionDetailContent';
-import {
-  conceptSessionsQueryOptions,
-  sessionDetailQueryOptions,
-} from '@/features/sessions/queries';
+import { conceptSessionsQueryOptions } from '@/features/sessions/queries';
 import { cn } from '@/lib/cn';
-import { formatConceptLevel } from '@/lib/format';
-import { buildAtlasGraph, computeFocusNodeIds, type AtlasNode } from './graph';
+import { AtlasCanvas, type ViewportTransform } from './AtlasCanvas';
+import { AtlasDrawer } from './AtlasDrawer';
+import { applyPinnedPositions, buildAtlasGraph, type AtlasBounds, type AtlasPoint } from './graph';
 
+// 保持稳定空数组引用，避免树数据未就绪时触发依赖 concepts 的 useMemo 重复计算。
 const EMPTY_CONCEPTS: ConceptSummary[] = [];
 
-const ATLAS_COLORS = {
-  pine: 'var(--color-pine)',
-  pineForeground: 'var(--color-pine-foreground)',
-  paper: 'var(--color-paper)',
-  surface: 'var(--color-surface)',
-  sage: 'var(--color-sage)',
-  sageMuted: 'var(--color-sage-muted)',
-  brass: 'var(--color-brass)',
-  rust: 'var(--color-rust)',
-  ink: 'var(--color-ink)',
-  inkMuted: 'var(--color-ink-muted)',
-  line: 'var(--color-line-strong)',
-  lineDim: 'var(--color-line-dim)',
-} as const;
-
-interface ViewportTransform {
-  x: number;
-  y: number;
-  scale: number;
-}
+/** 详情抽屉展开时自动居中需预留的右侧宽度（420px 抽屉 + 外边距）。 */
+const DRAWER_RESERVED_WIDTH_PX = 444;
+/** 容器宽度达到该阈值时自动居中避让右侧抽屉，窄屏下由抽屉覆盖画布。 */
+const DRAWER_AVOIDANCE_MIN_WIDTH_PX = 900;
+const MIN_ZOOM_SCALE = 0.35;
+const MAX_ZOOM_SCALE = 2.2;
 
 /**
  * 知识图谱工作台。
@@ -58,34 +40,12 @@ export function AtlasPage() {
   const [showDomains, setShowDomains] = useState(true);
   const [showTopics, setShowTopics] = useState(true);
   const [showSessions, setShowSessions] = useState(false);
-  const [pinnedPositions, setPinnedPositions] = useState<Record<string, { x: number; y: number }>>(
-    {},
-  );
+  const [pinnedPositions, setPinnedPositions] = useState<Record<string, AtlasPoint>>({});
   const [viewport, setViewport] = useState<ViewportTransform>({ x: 0, y: 0, scale: 1 });
-  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hasAutoFittedRef = useRef(false);
-  const dragRef = useRef<
-    | {
-        mode: 'pan';
-        startClientX: number;
-        startClientY: number;
-        origX: number;
-        origY: number;
-      }
-    | {
-        mode: 'node';
-        nodeId: string;
-        nodeKind: AtlasNode['kind'];
-        startClientX: number;
-        startClientY: number;
-        origX: number;
-        origY: number;
-        moved: boolean;
-      }
-    | null
-  >(null);
+  const pendingResetFitRef = useRef(false);
 
   const treeQuery = useQuery(conceptTreeQueryOptions());
   const concepts = treeQuery.data?.items ?? EMPTY_CONCEPTS;
@@ -103,49 +63,42 @@ export function AtlasPage() {
   }, [concepts]);
 
   const activeConceptId = selectedKind === 'concept' && selectedId ? selectedId : '';
-  const activeSessionId = selectedKind === 'session' && selectedId ? selectedId : '';
 
   const activeConceptQuery = useQuery(conceptDetailQueryOptions(activeConceptId));
-  const activeSessionQuery = useQuery(sessionDetailQueryOptions(activeSessionId));
   const attachedSessionsQuery = useQuery({
-    ...conceptSessionsQueryOptions(activeConceptId, 12),
+    ...conceptSessionsQueryOptions(activeConceptId),
     enabled: showSessions && activeConceptId.length > 0,
   });
 
-  const conceptTitleMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const c of concepts) {
-      map.set(c.id, c.title);
-    }
-    return map;
-  }, [concepts]);
+  const conceptTitleMap = useMemo(() => buildConceptTitleMap(concepts), [concepts]);
 
-  const graph = useMemo(
+  const baseGraph = useMemo(
     () =>
-      buildAtlasGraph(
-        omitUndefined({
-          concepts,
-          activeConceptDetail: activeConceptQuery.data,
-          attachedSessions:
-            showSessions && activeConceptId && attachedSessionsQuery.data
-              ? { conceptId: activeConceptId, sessions: attachedSessionsQuery.data.items }
-              : undefined,
-          pinnedPositions,
-          showDomains,
-          showTopics,
-          showSessions,
-        }),
-      ),
+      buildAtlasGraph({
+        concepts,
+        activeConceptDetail: activeConceptQuery.data,
+        attachedSessions:
+          showSessions && activeConceptId && attachedSessionsQuery.data
+            ? { conceptId: activeConceptId, sessions: attachedSessionsQuery.data.items }
+            : undefined,
+        showDomains,
+        showTopics,
+        showSessions,
+      }),
     [
       concepts,
       activeConceptQuery.data,
       showSessions,
       activeConceptId,
       attachedSessionsQuery.data,
-      pinnedPositions,
       showDomains,
       showTopics,
     ],
+  );
+
+  const graph = useMemo(
+    () => applyPinnedPositions(baseGraph, pinnedPositions),
+    [baseGraph, pinnedPositions],
   );
 
   const selectedGraphNodeId = useMemo(() => {
@@ -155,192 +108,140 @@ export function AtlasPage() {
     return selectedKind === 'session' ? `session:${selectedId}` : selectedId;
   }, [selectedId, selectedKind]);
 
-  const focusNodeIds = useMemo(
-    () => computeFocusNodeIds(selectedGraphNodeId ?? hoveredNodeId, graph.edges),
-    [selectedGraphNodeId, hoveredNodeId, graph.edges],
-  );
+  const drawerOpen = Boolean(selectedId && selectedKind);
 
-  const nodeMap = useMemo(() => {
-    const map = new Map<string, AtlasNode>();
-    for (const n of graph.nodes) {
-      map.set(n.id, n);
-    }
-    return map;
-  }, [graph.nodes]);
-
-  const drawerOpen = Boolean(selectedId);
-
-  // 将图谱居中适配当前可见画布区域（右侧抽屉打开时自动避让抽屉宽度）
-  const fitViewportToBounds = (withDrawer = drawerOpen) => {
+  const fitViewportToBounds = useCallback((bounds: AtlasBounds, withDrawer: boolean) => {
     const el = containerRef.current;
     if (!el) {
       return;
     }
     const width = el.clientWidth || 800;
     const height = el.clientHeight || 600;
-    const reservedRight = withDrawer && width >= 900 ? 444 : 0;
+    const reservedRight =
+      withDrawer && width >= DRAWER_AVOIDANCE_MIN_WIDTH_PX ? DRAWER_RESERVED_WIDTH_PX : 0;
     const usableWidth = Math.max(320, width - reservedRight);
-    const contentW = Math.max(260, graph.bounds.maxX - graph.bounds.minX);
-    const contentH = Math.max(220, graph.bounds.maxY - graph.bounds.minY);
+    const contentW = Math.max(260, bounds.maxX - bounds.minX);
+    const contentH = Math.max(220, bounds.maxY - bounds.minY);
     const scale = Math.min(
       1.15,
       Math.max(0.45, Math.min((usableWidth - 72) / contentW, (height - 120) / contentH)),
     );
-    const centerX = (graph.bounds.minX + graph.bounds.maxX) / 2;
-    const centerY = (graph.bounds.minY + graph.bounds.maxY) / 2;
+    const centerX = (bounds.minX + bounds.maxX) / 2;
+    const centerY = (bounds.minY + bounds.maxY) / 2;
     setViewport({
       x: usableWidth / 2 - centerX * scale,
       y: height / 2 - centerY * scale,
       scale,
     });
-  };
+  }, []);
 
   useEffect(() => {
-    if (graph.nodes.length > 0 && !hasAutoFittedRef.current) {
+    if (graph.nodes.length === 0) {
+      return;
+    }
+    if (!hasAutoFittedRef.current) {
       hasAutoFittedRef.current = true;
-      fitViewportToBounds(drawerOpen);
+      fitViewportToBounds(graph.bounds, drawerOpen);
+      return;
     }
-  });
+    if (pendingResetFitRef.current && !activeConceptId) {
+      pendingResetFitRef.current = false;
+      fitViewportToBounds(baseGraph.bounds, false);
+    }
+  }, [
+    activeConceptId,
+    baseGraph.bounds,
+    drawerOpen,
+    fitViewportToBounds,
+    graph.bounds,
+    graph.nodes.length,
+  ]);
 
-  const selectConcept = (conceptId: string) => {
-    void navigate({
-      to: '/',
-      search: { node: conceptId, kind: 'concept' },
-      replace: false,
-    });
-  };
+  const selectConcept = useCallback(
+    (conceptId: string) => {
+      pendingResetFitRef.current = false;
+      void navigate({
+        to: '/',
+        search: { node: conceptId, kind: 'concept' },
+        replace: false,
+      });
+    },
+    [navigate],
+  );
 
-  const selectSession = (sessionId: string) => {
-    void navigate({
-      to: '/',
-      search: { node: sessionId, kind: 'session' },
-      replace: false,
-    });
-  };
+  const selectSession = useCallback(
+    (sessionId: string) => {
+      pendingResetFitRef.current = false;
+      void navigate({
+        to: '/',
+        search: { node: sessionId, kind: 'session' },
+        replace: false,
+      });
+    },
+    [navigate],
+  );
 
-  const clearSelection = () => {
+  const clearSelection = useCallback(() => {
     void navigate({ to: '/', search: {}, replace: false });
-  };
+  }, [navigate]);
 
-  const handleCanvasPointerDown = (event: PointerEvent<SVGSVGElement>) => {
-    if (event.button !== 0) {
-      return;
-    }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = {
-      mode: 'pan',
-      startClientX: event.clientX,
-      startClientY: event.clientY,
-      origX: viewport.x,
-      origY: viewport.y,
-    };
-  };
+  const handlePan = useCallback((nextX: number, nextY: number) => {
+    setViewport((prev) => ({ ...prev, x: nextX, y: nextY }));
+  }, []);
 
-  const handleNodePointerDown = (event: PointerEvent<SVGGElement>, node: AtlasNode) => {
-    if (event.button !== 0) {
-      return;
-    }
-    event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = {
-      mode: 'node',
-      nodeId: node.id,
-      nodeKind: node.kind,
-      startClientX: event.clientX,
-      startClientY: event.clientY,
-      origX: node.x,
-      origY: node.y,
-      moved: false,
-    };
-  };
-
-  const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
-    const drag = dragRef.current;
-    if (!drag) {
-      return;
-    }
-    const dx = event.clientX - drag.startClientX;
-    const dy = event.clientY - drag.startClientY;
-    if (drag.mode === 'pan') {
-      setViewport((prev) => ({ ...prev, x: drag.origX + dx, y: drag.origY + dy }));
-      return;
-    }
-    if (!drag.moved && Math.hypot(dx, dy) > 4) {
-      drag.moved = true;
-    }
-    if (!drag.moved) {
-      return;
-    }
-    const nextX = drag.origX + dx / viewport.scale;
-    const nextY = drag.origY + dy / viewport.scale;
+  const handlePinNode = useCallback((nodeId: string, position: AtlasPoint) => {
     setPinnedPositions((prev) => ({
       ...prev,
-      [drag.nodeId]: { x: nextX, y: nextY },
+      [nodeId]: position,
     }));
-  };
+  }, []);
 
-  const handlePointerUp = () => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    if (!drag || drag.mode !== 'node' || drag.moved) {
-      return;
-    }
-    if (drag.nodeKind === 'session') {
-      selectSession(drag.nodeId.replace(/^session:/, ''));
-    } else {
-      selectConcept(drag.nodeId);
-    }
-  };
-
-  const handleWheel = (event: WheelEvent<SVGSVGElement>) => {
-    event.preventDefault();
+  const zoomAt = useCallback((clientX: number, clientY: number, factor: number) => {
     const el = containerRef.current;
     if (!el) {
       return;
     }
     const rect = el.getBoundingClientRect();
-    const pointerX = event.clientX - rect.left;
-    const pointerY = event.clientY - rect.top;
-    const factor = event.deltaY < 0 ? 1.1 : 0.91;
+    const anchorX = clientX - rect.left;
+    const anchorY = clientY - rect.top;
     setViewport((prev) => {
-      const nextScale = Math.min(2.2, Math.max(0.35, prev.scale * factor));
-      const worldX = (pointerX - prev.x) / prev.scale;
-      const worldY = (pointerY - prev.y) / prev.scale;
+      const nextScale = Math.min(MAX_ZOOM_SCALE, Math.max(MIN_ZOOM_SCALE, prev.scale * factor));
+      const worldX = (anchorX - prev.x) / prev.scale;
+      const worldY = (anchorY - prev.y) / prev.scale;
       return {
         scale: nextScale,
-        x: pointerX - worldX * nextScale,
-        y: pointerY - worldY * nextScale,
+        x: anchorX - worldX * nextScale,
+        y: anchorY - worldY * nextScale,
       };
     });
-  };
+  }, []);
 
   const zoomBy = (factor: number) => {
     const el = containerRef.current;
-    const cx = (el?.clientWidth ?? 800) / 2;
-    const cy = (el?.clientHeight ?? 600) / 2;
-    setViewport((prev) => {
-      const nextScale = Math.min(2.2, Math.max(0.35, prev.scale * factor));
-      const worldX = (cx - prev.x) / prev.scale;
-      const worldY = (cy - prev.y) / prev.scale;
-      return {
-        scale: nextScale,
-        x: cx - worldX * nextScale,
-        y: cy - worldY * nextScale,
-      };
-    });
+    if (!el) {
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
   };
 
   const handleResetView = () => {
     setPinnedPositions({});
-    clearSelection();
-    window.requestAnimationFrame(() => fitViewportToBounds(false));
+    if (selectedId) {
+      clearSelection();
+    }
+    if (showSessions && activeConceptId) {
+      // 清除选中态后会卸下挂载会话节点，待无会话底图重算完成后再居中适配。
+      pendingResetFitRef.current = true;
+      return;
+    }
+    fitViewportToBounds(baseGraph.bounds, false);
   };
 
   return (
     <div ref={containerRef} className="bg-archival-dots relative h-full w-full overflow-hidden">
       <div className="atlas-ambient pointer-events-none absolute inset-0" aria-hidden="true" />
 
-      {/* 图谱标题与真实数据摘要 */}
       <div className="pointer-events-none absolute left-14 top-4 z-10 md:left-5">
         <div className="flex items-center gap-2.5">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-brass/50 bg-surface/75 text-brass-ink shadow-sm backdrop-blur-sm">
@@ -374,9 +275,10 @@ export function AtlasPage() {
         </div>
       ) : treeQuery.error ? (
         <div className="flex h-full items-center justify-center p-6">
-          <div className="max-w-md rounded-[var(--radius-card)] border border-rust/30 bg-rust-tint/75 p-5 text-sm text-rust shadow-sm backdrop-blur-sm">
-            {getErrorMessage(treeQuery.error, '加载知识图谱失败')}
-          </div>
+          <ErrorNotice
+            message={getErrorMessage(treeQuery.error, '加载知识图谱失败')}
+            className="max-w-md bg-rust-tint/75 shadow-sm backdrop-blur-sm"
+          />
         </div>
       ) : concepts.length === 0 ? (
         <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -388,214 +290,18 @@ export function AtlasPage() {
           </div>
         </div>
       ) : (
-        <svg
-          className="block h-full w-full cursor-grab select-none active:cursor-grabbing"
-          onPointerDown={handleCanvasPointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onWheel={handleWheel}
-        >
-          <defs>
-            <filter id="atlas-node-shadow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow
-                dx="0"
-                dy="3"
-                stdDeviation="4"
-                floodColor={ATLAS_COLORS.pine}
-                floodOpacity="0.12"
-              />
-            </filter>
-          </defs>
-
-          <g transform={`translate(${viewport.x}, ${viewport.y}) scale(${viewport.scale})`}>
-            {/* 极淡背景装饰刻度环 */}
-            <g opacity="0.2" stroke={ATLAS_COLORS.brass} fill="none">
-              <circle cx="0" cy="0" r="220" strokeDasharray="3 8" strokeWidth="1" />
-              <circle cx="0" cy="0" r="340" strokeWidth="0.7" />
-              <path d="M -14 0 H 14 M 0 -14 V 14" strokeWidth="0.8" />
-            </g>
-
-            {/* 连线层 */}
-            <g>
-              {graph.edges.map((edge, edgeIndex) => {
-                const source = nodeMap.get(edge.source);
-                const target = nodeMap.get(edge.target);
-                if (!source || !target) {
-                  return null;
-                }
-                const dimmed =
-                  focusNodeIds.size > 0 &&
-                  !(focusNodeIds.has(edge.source) && focusNodeIds.has(edge.target));
-                const midX = (source.x + target.x) / 2;
-                const midY = (source.y + target.y) / 2 + (edge.kind === 'co_occur' ? 28 : -14);
-
-                if (edge.kind === 'co_occur') {
-                  return (
-                    <path
-                      key={edge.id}
-                      d={`M ${source.x} ${source.y} Q ${midX} ${midY} ${target.x} ${target.y}`}
-                      fill="none"
-                      stroke={ATLAS_COLORS.brass}
-                      strokeWidth={Math.min(4, 1.8 + edge.weight * 0.45)}
-                      strokeDasharray="6 5"
-                      opacity={dimmed ? 0.18 : 0.95}
-                      className={dimmed ? undefined : 'atlas-line-draw'}
-                      style={{ animationDelay: `${edgeIndex * 18}ms` }}
-                    />
-                  );
-                }
-                if (edge.kind === 'session_link') {
-                  return (
-                    <line
-                      key={edge.id}
-                      x1={source.x}
-                      y1={source.y}
-                      x2={target.x}
-                      y2={target.y}
-                      stroke={ATLAS_COLORS.sageMuted}
-                      strokeWidth={1.3}
-                      strokeDasharray="2 4"
-                      opacity={dimmed ? 0.16 : 0.78}
-                      className={dimmed ? undefined : 'atlas-line-draw'}
-                      style={{ animationDelay: `${edgeIndex * 18}ms` }}
-                    />
-                  );
-                }
-                return (
-                  <path
-                    key={edge.id}
-                    d={`M ${source.x} ${source.y} Q ${midX} ${midY} ${target.x} ${target.y}`}
-                    fill="none"
-                    stroke={dimmed ? ATLAS_COLORS.lineDim : ATLAS_COLORS.sage}
-                    strokeWidth={dimmed ? 1.1 : 1.7}
-                    opacity={dimmed ? 0.4 : 0.85}
-                    className={dimmed ? undefined : 'atlas-line-draw'}
-                    style={{ animationDelay: `${edgeIndex * 18}ms` }}
-                  />
-                );
-              })}
-            </g>
-
-            {/* 节点层 */}
-            <g>
-              {graph.nodes.map((node, nodeIndex) => {
-                const isSelected = selectedGraphNodeId === node.id;
-                const dimmed = focusNodeIds.size > 0 && !focusNodeIds.has(node.id);
-                return (
-                  <g
-                    key={node.id}
-                    transform={`translate(${node.x}, ${node.y})`}
-                    opacity={dimmed ? 0.32 : 1}
-                    className="cursor-pointer"
-                    onPointerEnter={() => setHoveredNodeId(node.id)}
-                    onPointerLeave={() => setHoveredNodeId(null)}
-                    onPointerDown={(e) => handleNodePointerDown(e, node)}
-                  >
-                    <g className="atlas-fade-in" style={{ animationDelay: `${nodeIndex * 28}ms` }}>
-                      {node.kind === 'domain' ? (
-                        <>
-                          <circle
-                            r={isSelected ? 33 : 29}
-                            fill="none"
-                            stroke={isSelected ? ATLAS_COLORS.brass : ATLAS_COLORS.sage}
-                            strokeWidth={isSelected ? 1.9 : 1.1}
-                            strokeDasharray={isSelected ? undefined : '3 4'}
-                            className={isSelected ? 'atlas-focus-glow' : undefined}
-                          />
-                          <circle
-                            r={22}
-                            fill={ATLAS_COLORS.pine}
-                            stroke={ATLAS_COLORS.surface}
-                            strokeWidth={2.2}
-                            filter="url(#atlas-node-shadow)"
-                          />
-                          <text
-                            y={44}
-                            textAnchor="middle"
-                            fill={ATLAS_COLORS.ink}
-                            fontSize={13.5}
-                            fontWeight={600}
-                            fontFamily="var(--font-serif)"
-                          >
-                            {node.title}
-                          </text>
-                        </>
-                      ) : node.kind === 'topic' ? (
-                        <>
-                          <circle
-                            r={isSelected ? 21 : 17.5}
-                            fill={isSelected ? ATLAS_COLORS.pine : ATLAS_COLORS.surface}
-                            stroke={isSelected ? ATLAS_COLORS.brass : ATLAS_COLORS.sage}
-                            strokeWidth={isSelected ? 2.4 : 2}
-                            filter="url(#atlas-node-shadow)"
-                            className={isSelected ? 'atlas-focus-glow' : undefined}
-                          />
-                          <circle
-                            r={6}
-                            fill={isSelected ? ATLAS_COLORS.paper : ATLAS_COLORS.sage}
-                          />
-                          {node.multiParent ? (
-                            <circle
-                              cx={13.5}
-                              cy={-12.5}
-                              r={4.2}
-                              fill={ATLAS_COLORS.brass}
-                              stroke={ATLAS_COLORS.surface}
-                              strokeWidth={1.4}
-                            />
-                          ) : null}
-                          <text
-                            y={33}
-                            textAnchor="middle"
-                            fill={ATLAS_COLORS.ink}
-                            fontSize={12.5}
-                            fontWeight={500}
-                          >
-                            {node.title}
-                          </text>
-                        </>
-                      ) : (
-                        <>
-                          <rect
-                            x={-11}
-                            y={-11}
-                            width={22}
-                            height={22}
-                            rx={8}
-                            fill={isSelected ? ATLAS_COLORS.pine : ATLAS_COLORS.surface}
-                            stroke={isSelected ? ATLAS_COLORS.brass : ATLAS_COLORS.pine}
-                            strokeWidth={1.6}
-                          />
-                          {node.openDoubts > 0 ? (
-                            <circle
-                              cx={9}
-                              cy={-9}
-                              r={4}
-                              fill={ATLAS_COLORS.rust}
-                              stroke={ATLAS_COLORS.surface}
-                              strokeWidth={1.3}
-                            />
-                          ) : null}
-                          <text
-                            y={25}
-                            textAnchor="middle"
-                            fill={ATLAS_COLORS.inkMuted}
-                            fontSize={11}
-                          >
-                            {node.title.length > 12 ? `${node.title.slice(0, 12)}…` : node.title}
-                          </text>
-                        </>
-                      )}
-                    </g>
-                  </g>
-                );
-              })}
-            </g>
-          </g>
-        </svg>
+        <AtlasCanvas
+          graph={graph}
+          selectedNodeId={selectedGraphNodeId}
+          viewport={viewport}
+          onPan={handlePan}
+          onPinNode={handlePinNode}
+          onZoomAt={zoomAt}
+          onSelectConcept={selectConcept}
+          onSelectSession={selectSession}
+        />
       )}
 
-      {/* 左下角浮动圆角控制栏 */}
       <div className="atlas-control-surface absolute bottom-4 left-4 z-10 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-panel)] px-2 py-1.5">
         <button
           type="button"
@@ -667,7 +373,6 @@ export function AtlasPage() {
         </button>
       </div>
 
-      {/* 右下角连线图例（抽屉收起时展示） */}
       {!drawerOpen ? (
         <div className="atlas-control-surface pointer-events-none absolute bottom-5 right-5 hidden items-center gap-4 rounded-[var(--radius-panel)] px-3.5 py-1.5 text-[11px] text-ink-muted lg:flex">
           <span className="inline-flex items-center gap-1.5">
@@ -685,114 +390,19 @@ export function AtlasPage() {
         </div>
       ) : null}
 
-      {/* 右侧滑出圆角详情抽屉 */}
-      <aside
-        aria-label="节点详情"
-        className={cn(
-          'absolute bottom-3.5 right-3.5 top-3.5 z-20 flex w-[420px] max-w-[calc(100%-28px)] flex-col rounded-[var(--radius-card)] border border-line-strong/80 bg-surface shadow-[var(--shadow-panel)] transition-transform duration-300',
-          drawerOpen
-            ? 'translate-x-0 atlas-drawer-enter'
-            : 'pointer-events-none translate-x-[calc(100%+28px)]',
-        )}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
-          <div className="min-w-0">
-            {selectedKind === 'concept' && activeConceptQuery.data ? (
-              <>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant={activeConceptQuery.data.level === 'domain' ? 'pine' : 'sage'}>
-                    {formatConceptLevel(activeConceptQuery.data.level)}
-                  </Badge>
-                  {activeConceptQuery.data.parent_ids.length > 1 ? (
-                    <Badge variant="brass">归属多个上级</Badge>
-                  ) : null}
-                </div>
-                <h2 className="mt-1.5 font-serif text-xl font-semibold leading-snug text-ink">
-                  {activeConceptQuery.data.title}
-                </h2>
-                <div className="mt-0.5 font-mono text-[11px] text-ink-muted">
-                  {activeConceptQuery.data.id}
-                </div>
-              </>
-            ) : selectedKind === 'session' && activeSessionQuery.data ? (
-              <>
-                <Badge variant="neutral">学习记录</Badge>
-                <h2 className="mt-1.5 font-serif text-xl font-semibold leading-snug text-ink">
-                  {activeSessionQuery.data.title}
-                </h2>
-                <div className="mt-0.5 font-mono text-[11px] text-ink-muted">
-                  {activeSessionQuery.data.id}
-                </div>
-              </>
-            ) : (
-              <div className="h-12 w-48 animate-pulse rounded-xl bg-paper" />
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1">
-            {selectedKind === 'concept' && activeConceptId ? (
-              <Button variant="ghost" size="icon" asChild title="全屏查看概念">
-                <Link to="/concepts/$conceptId" params={{ conceptId: activeConceptId }}>
-                  <Maximize2 className="h-4 w-4" />
-                </Link>
-              </Button>
-            ) : selectedKind === 'session' && activeSessionId ? (
-              <Button variant="ghost" size="icon" asChild title="全屏查看记录">
-                <Link to="/sessions/$sessionId" params={{ sessionId: activeSessionId }}>
-                  <Maximize2 className="h-4 w-4" />
-                </Link>
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={clearSelection}
-              aria-label="关闭详情抽屉"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-5 py-4">
-          {selectedKind === 'concept' ? (
-            activeConceptQuery.isLoading ? (
-              <div className="space-y-3">
-                <div className="h-14 animate-pulse rounded-2xl bg-paper" />
-                <div className="h-28 animate-pulse rounded-2xl bg-paper" />
-              </div>
-            ) : activeConceptQuery.error ? (
-              <div className="rounded-2xl border border-rust/30 bg-rust-tint p-4 text-sm text-rust">
-                {getErrorMessage(activeConceptQuery.error, '无法加载该概念详情')}
-              </div>
-            ) : activeConceptQuery.data ? (
-              <ConceptDetailContent
-                concept={activeConceptQuery.data}
-                conceptTitleMap={conceptTitleMap}
-                onSelectConcept={selectConcept}
-                onSelectSession={selectSession}
-              />
-            ) : null
-          ) : selectedKind === 'session' ? (
-            activeSessionQuery.isLoading ? (
-              <div className="space-y-3">
-                <div className="h-14 animate-pulse rounded-2xl bg-paper" />
-                <div className="h-32 animate-pulse rounded-2xl bg-paper" />
-              </div>
-            ) : activeSessionQuery.error ? (
-              <div className="rounded-2xl border border-rust/30 bg-rust-tint p-4 text-sm text-rust">
-                {getErrorMessage(activeSessionQuery.error, '无法加载该条学习记录')}
-              </div>
-            ) : activeSessionQuery.data ? (
-              <SessionDetailContent
-                session={activeSessionQuery.data}
-                onSelectConcept={selectConcept}
-              />
-            ) : null
-          ) : null}
-        </div>
-      </aside>
+      {selectedId && selectedKind ? (
+        <AtlasDrawer
+          kind={selectedKind}
+          nodeId={selectedId}
+          concept={activeConceptQuery.data}
+          conceptLoading={activeConceptQuery.isLoading}
+          conceptError={activeConceptQuery.error}
+          conceptTitleMap={conceptTitleMap}
+          onSelectConcept={selectConcept}
+          onSelectSession={selectSession}
+          onClose={clearSelection}
+        />
+      ) : null}
     </div>
   );
 }

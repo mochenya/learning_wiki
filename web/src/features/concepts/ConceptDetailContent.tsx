@@ -13,15 +13,13 @@ const MarkdownContent = lazy(async () => ({
 
 export interface ConceptDetailContentProps {
   concept: ConceptDetail;
-  /** 全部概念标题映射，便于把 parent_ids 渲染为友好标题而非裸 ID。 */
-  conceptTitleMap?: Map<string, string>;
-  onSelectConcept?: (conceptId: string) => void;
-  onSelectSession?: (sessionId: string) => void;
+  /** 全部概念标题映射，用于将 parent_ids 渲染为友好标题而非裸 ID。 */
+  conceptTitleMap?: Map<string, string> | undefined;
+  onSelectConcept?: ((conceptId: string) => void) | undefined;
+  onSelectSession?: ((sessionId: string) => void) | undefined;
 }
 
-/**
- * 概念详情展示组件，复用在图谱右侧抽屉与独立概念页中。
- */
+/** 概念详情展示组件，复用在图谱右侧抽屉与独立概念页中。 */
 export function ConceptDetailContent({
   concept,
   conceptTitleMap,
@@ -113,7 +111,13 @@ export function ConceptDetailContent({
       {concept.body ? (
         <InsetPanel className="border-l-2 border-l-line-strong">
           <div className="mb-2 text-xs font-semibold text-pine">专题笔记</div>
-          <Suspense fallback={<p role="status">正在加载正文…</p>}>
+          <Suspense
+            fallback={
+              <p role="status" className="text-xs text-ink-muted">
+                正在加载正文…
+              </p>
+            }
+          >
             <MarkdownContent content={concept.body} />
           </Suspense>
         </InsetPanel>
