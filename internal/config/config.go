@@ -13,7 +13,7 @@ type OAuthConfig struct {
 // WebConfig 控制 Web UI 入口和独立运行态数据库位置。
 type WebConfig struct {
 	AllowSelfUpdate bool   `toml:"allow_self_update,omitempty" json:"allow_self_update,omitempty" doc:"允许常驻服务管理员安装稳定版，默认关闭"`
-	Enabled         bool   `toml:"enabled,omitempty" json:"enabled,omitempty" doc:"learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false）"`
+	Enabled         bool   `toml:"enabled,omitempty" json:"enabled,omitempty" doc:"learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false；可由 LEARNINGWIKI_WEB_ENABLED 覆盖）"`
 	StatePath       string `toml:"state_path,omitempty" json:"state_path,omitempty" doc:"可选自定义 web.db 路径，默认与学习库同目录"`
 }
 
@@ -30,11 +30,11 @@ type Config struct {
 		Path string `toml:"path" json:"path" required:"false" doc:"本地 SQLite 学习库文件路径（local 模式）"`
 	} `toml:"storage" json:"storage" required:"false"`
 	Server struct {
-		Listen         string   `toml:"listen" json:"listen" required:"false" doc:"常驻服务监听地址，默认 127.0.0.1:8765"`
-		PublicURL      string   `toml:"public_url,omitempty" json:"public_url,omitempty" doc:"对外暴露的规范 HTTPS 地址，用于同源校验、Secure Cookie 与 OAuth aud"`
+		Listen         string   `toml:"listen" json:"listen" required:"false" doc:"常驻服务监听地址，默认 127.0.0.1:8765（可由 LEARNINGWIKI_LISTEN 覆盖）"`
+		PublicURL      string   `toml:"public_url,omitempty" json:"public_url,omitempty" doc:"对外暴露的规范 HTTPS 地址，用于同源校验、Secure Cookie 与 OAuth aud（可由 LEARNINGWIKI_PUBLIC_URL 覆盖）"`
 		Cert           string   `toml:"tls_cert_file,omitempty" json:"tls_cert_file,omitempty" doc:"直连公网时的 TLS 证书文件路径"`
 		Key            string   `toml:"tls_key_file,omitempty" json:"tls_key_file,omitempty" doc:"直连公网时的 TLS 私钥文件路径"`
-		TrustedProxies []string `toml:"trusted_proxies,omitempty" json:"trusted_proxies,omitempty" doc:"受信任反代 IP 或 CIDR 白名单，仅命中时读取 X-Real-IP / X-Forwarded-For"`
+		TrustedProxies []string `toml:"trusted_proxies,omitempty" json:"trusted_proxies,omitempty" doc:"受信任反代 IP 或 CIDR 白名单，仅命中时读取 X-Real-IP / X-Forwarded-For（可由 LEARNINGWIKI_TRUSTED_PROXIES 逗号分隔覆盖）"`
 	} `toml:"server" json:"server" required:"false"`
 	Remote struct {
 		URL string `toml:"url,omitempty" json:"url,omitempty" doc:"远程 MCP 服务地址（remote 模式）"`

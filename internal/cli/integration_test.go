@@ -163,8 +163,12 @@ func TestEntrypoints(t *testing.T) {
 func TestRejectInsecureConfig(t *testing.T) {
 	var c config.Config
 	c.Server.Listen = "0.0.0.0:8765"
+	if err := c.CheckListener(); err != nil {
+		t.Fatalf("non-loopback HTTP should be allowed: %v", err)
+	}
+	c.Server.Cert = "/tmp/cert.pem"
 	if c.CheckListener() == nil {
-		t.Fatal("public HTTP")
+		t.Fatal("half TLS config should be rejected")
 	}
 	for _, bad := range []string{"mode='remtoe'", "unexpected=1", "mode='remote'\n[remote]\nurl='http://example.com/mcp'"} {
 		p := filepath.Join(t.TempDir(), "config.toml")
@@ -174,5 +178,24 @@ func TestRejectInsecureConfig(t *testing.T) {
 		if _, err := config.Load(p); err == nil {
 			t.Fatal(bad)
 		}
+	}
+}
+
+func TestInitPreservesReadOnlyConfig(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "data", "learningwiki.db")
+	cfgPath := filepath.Join(dir, "config.toml")
+	raw := "mode = 'local'\n[storage]\npath = '" + strings.ReplaceAll(dbPath, "\\", "\\\\") + "'\n"
+	if err := os.WriteFile(cfgPath, []byte(raw), 0400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cfgPath, 0600) })
+
+	var out, diag bytes.Buffer
+	if err := Run(t.Context(), []string{"--config", cfgPath, "init"}, nil, &out, &diag); err != nil {
+		t.Fatalf("init with readonly config: %v (%s)", err, diag.String())
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		t.Fatalf("expected db to be initialized: %v", err)
 	}
 }

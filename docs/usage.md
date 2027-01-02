@@ -47,7 +47,7 @@ Windows 建议先关闭使用同一程序的 MCP 服务。若无法直接替换�
 
 ## 从源码构建
 
-在仓库根目录用 Go 1.26 或更高版本构建（如需内嵌完整 Web 前端，还需 Node.js 24+ 与 pnpm）。推荐使用 GNU Make 和 POSIX shell，安装了 Git 时会自动写入版本信息。首次运行 `init` 会创建配置和空库，已有配置为 remote 时无需初始化。
+在仓库根目录用 Go 1.27.5 或更高版本构建（如需内嵌完整 Web 前端，还需 Node.js 24+ 与 pnpm）。推荐使用 GNU Make 和 POSIX shell，安装了 Git 时会自动写入版本信息。首次运行 `init` 会创建配置和空库，已有配置为 remote 时无需初始化。
 
 ```bash
 # 仅构建纯 Go 二进制（Web 入口回退占位页）
@@ -185,8 +185,8 @@ https://wiki.example.com/      → 反向代理 → http://127.0.0.1:8765/      
 https://wiki.example.com/mcp   → 反向代理 → http://127.0.0.1:8765/mcp   （MCP Streamable HTTP）
 ```
 
-- 代理终止 TLS，限制外部 Host、请求大小和频率，保留 Authorization 和 Origin，回源 Host 设为实际回环地址；若启用 Web 审计 IP 收集，在反代显式覆盖 `X-Real-IP`（例如 Nginx：`proxy_set_header X-Real-IP $remote_addr;`）并在 `server.trusted_proxies` 中声明反代地址。后端端口只允许本机访问。不要无条件信任转发头或关闭回环地址保护。
-- 直连公网时显式设置 `server.listen`、`server.tls_cert_file` 和 `server.tls_key_file`，仅提供 HTTPS。非回环监听缺 TLS 拒绝启动。反代与服务部署在同一主机。
+- 代理终止 TLS，限制外部 Host、请求大小和频率，保留 Authorization 和 Origin，回源 Host 设为实际回环地址；若启用 Web 审计 IP 收集，在反代显式覆盖 `X-Real-IP`（例如 Nginx：`proxy_set_header X-Real-IP $remote_addr;`）并在 `server.trusted_proxies` 中声明反代地址。后端端口应仅对本机或受控内网开放。不要无条件信任转发头。
+- 直连公网时显式设置 `server.listen`、`server.tls_cert_file` 和 `server.tls_key_file` 以启用 HTTPS（证书与私钥必须同时配置）。常驻服务同时支持用环境变量覆盖常用项：`LEARNINGWIKI_LISTEN`、`LEARNINGWIKI_PUBLIC_URL`、`LEARNINGWIKI_TRUSTED_PROXIES`（逗号分隔）、`LEARNINGWIKI_WEB_ENABLED`（`true`/`false`/`1`/`0`），优先级高于配置文件。
 - HTTP 即使监听回环也校验每个请求，包括工具发现。未启用 OAuth 时缺少静态凭据拒绝启动。静态 Token 校验使用恒定时间比较。校验 Host 和已提供的 Origin，默认拒绝未获允许的跨源请求（配置 `server.public_url` 时同时允许该外部同源 Origin），禁止用通配来源放行。无 Origin 的原生客户端仍需鉴权。详见 [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) 和 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html)。
 - 单 Token 可读写全库，泄露时生成新值，替换服务凭据并重启，随后更新每个客户端。静态 Token 面向远程 CLI、Codex 等可预配凭据的客户端。
 
@@ -282,6 +282,58 @@ learningwiki web --listen 127.0.0.1:8766 --no-open
 - 纯本机回环直连模式下自动忽略转发头、自动解锁本机 `config.toml` 可视化读写与诊断/备份接口（`/api/v1/local/*`），并可直接访问 `/docs`（Scalar 交互式文档）与 `/openapi.json`；公网 `mcp http` 模式不注册 `/auth/local` 与 `/api/v1/local/*`，且 `/docs` 与 `/openapi.json` 需管理员登录后才可访问。
 - 前端本地开发联调时，先启动 `learningwiki web --listen 127.0.0.1:8766 --no-open`，再运行 `pnpm --dir web dev`（Vite 默认将 `/api`、`/auth` 代理到 `127.0.0.1:8766`，保持同源 Cookie 与 Origin 防护一致）。
 - 完整接口契约与匿名只读配置见 [Web API v1](web-api.md) 与 [OpenAPI 3.1](openapi.json)。
+
+## Docker 部署
+
+仓库根目录提供多阶段构建的 [Dockerfile](../Dockerfile)（Node 24 + Go 1.27.5 + Alpine，内嵌完整前端并以非 root 用户运行）与独立 [compose.yaml](../compose.yaml)，不绑定特定反向代理。
+
+### 快速启动（无需 `config.toml`）
+
+```bash
+cp .env.example .env
+# 编辑 .env，填入高熵 LEARNINGWIKI_TOKEN；若通过 HTTPS 反代对外提供 Web UI，同时取消注释并填写 LEARNINGWIKI_PUBLIC_URL
+docker compose up -d --build
+```
+
+默认行为：
+- 容器数据卷 `/data` **只保存数据库文件**（`learningwiki/learningwiki.db` 与 `learningwiki/web.db`），不往数据卷中自动生成 `config.toml`；任何时候修改 `.env` 后执行 `docker compose up -d` 都会立即生效。
+- 启动入口脚本（[docker-entrypoint.sh](../scripts/docker-entrypoint.sh)）会在启动前幂等执行 `learningwiki init` 完成首次建库或镜像升级迁移，随后用 `exec` 启动 `learningwiki mcp http`。
+- 未挂载外部 `config.toml` 时，容器默认以环境变量补齐 `LEARNINGWIKI_LISTEN=0.0.0.0:8765`、`LEARNINGWIKI_WEB_ENABLED=true`，并默认设置 `LEARNINGWIKI_TRUSTED_PROXIES=127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7`，以开箱兼容宿主机反代、Docker 反代容器与常见私网网桥。
+- 内置 `HEALTHCHECK` 与 Compose `healthcheck` 定期探查容器内 `http://127.0.0.1:8765/readyz`。
+
+### 对接外部反向代理
+
+- **宿主机反代（Nginx / Caddy 等）**：保留 [compose.yaml](../compose.yaml) 默认的 `127.0.0.1:8765:8765`，不要省略 `127.0.0.1:`（否则 Docker 写入的 iptables 转发规则会绕过 UFW/firewalld 把明文端口暴露到公网）。反代回源到 `http://127.0.0.1:8765` 并覆盖 `X-Real-IP`。
+- **反代容器（Traefik / Nginx Proxy Manager / 1Panel 等）**：可删除 `ports`，将 `learningwiki` 接入反代所在的外部 Docker 网络，反代直接回源到 `http://learningwiki:8765`。
+- **HTTPS 反代与 Web 登录**：务必在 `.env` 中设置 `LEARNINGWIKI_PUBLIC_URL=https://你的域名/mcp`，使服务放行外部 HTTPS 同源 `Origin` 并启用 `Secure` 会话 Cookie。
+- **收窄或关闭代理信任**：如需在多人共享大内网中收窄白名单，在 `.env` 中显式指定 `LEARNINGWIKI_TRUSTED_PROXIES=<反代IP或CIDR>`；显式留空（`LEARNINGWIKI_TRUSTED_PROXIES=`）则不信任任何转发头。
+
+### 使用只读 `config.toml`（OAuth 2.1 等进阶配置）
+
+仅当需要配置 `[auth.oauth]` 等复杂嵌套选项时，按需挂载只读配置文件并声明 `LEARNINGWIKI_CONFIG`（便于 `docker compose exec` 下的维护命令复用同一配置）：
+
+```yaml
+services:
+  learningwiki:
+    environment:
+      - LEARNINGWIKI_CONFIG=/etc/learningwiki/config.toml
+    volumes:
+      - lw_data:/data
+      - ./config.toml:/etc/learningwiki/config.toml:ro
+```
+
+挂载 `config.toml` 后，容器入口不会再注入默认监听/代理环境变量，完全以配置文件为准（显式传入的环境变量仍按最高优先级覆盖）；请在 `config.toml` 中设置 `listen = "0.0.0.0:8765"`、`storage.path = "/data/learningwiki/learningwiki.db"` 与所需的 `trusted_proxies`。
+
+### 容器内维护与备份
+
+```bash
+# 查看健康检查与数据库状态
+docker compose exec learningwiki learningwiki doctor
+# 在线快照备份学习库到数据卷（web.db 需停服后另行备份）
+docker compose exec learningwiki learningwiki backup /data/backup-$(date +%F).db
+```
+
+升级容器时先停止写入并备份学习库与 `web.db`，再重新构建或拉取新镜像并 `docker compose up -d`；容器内不启用自更新，统一通过重建镜像升级。
 
 ## Web 版本与更新
 

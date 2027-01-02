@@ -151,20 +151,24 @@ func (o *options) execute(cmd *cobra.Command, args []string, action string) erro
 		if err != nil {
 			return err
 		}
-		if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			return err
-		}
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err == nil {
-			_, err = f.WriteString("mode = \"local\"\n")
-			closeErr := f.Close()
-			if err != nil {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 				return err
 			}
-			if closeErr != nil {
-				return closeErr
+			f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			if err == nil {
+				_, err = f.WriteString("mode = \"local\"\n")
+				closeErr := f.Close()
+				if err != nil {
+					return err
+				}
+				if closeErr != nil {
+					return closeErr
+				}
+			} else if !errors.Is(err, os.ErrExist) {
+				return err
 			}
-		} else if !errors.Is(err, os.ErrExist) {
+		} else if err != nil {
 			return err
 		}
 	}

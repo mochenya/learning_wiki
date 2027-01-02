@@ -8,11 +8,11 @@ mode = "local" # local | remote
 # path = "~/.local/share/learningwiki/learningwiki.db" # Windows 用单引号如 'D:\data\learningwiki.db'
 
 [server]
-listen = "127.0.0.1:8765" # 非回环监听需同时配置 TLS
-# public_url = "https://wiki.example.com/mcp" # 启用 OAuth 必填；公网反代 Web 建议填写
+listen = "127.0.0.1:8765" # LEARNINGWIKI_LISTEN
+# public_url = "https://wiki.example.com/mcp" # LEARNINGWIKI_PUBLIC_URL；OAuth 必填，反代 Web 建议填写
 # tls_cert_file = "/path/to/fullchain.pem"
 # tls_key_file = "/path/to/privkey.pem"
-# trusted_proxies = ["127.0.0.1/32", "::1/128"] # 仅命中时读取 X-Real-IP / X-Forwarded-For
+# trusted_proxies = ["127.0.0.1/32", "::1/128"] # LEARNINGWIKI_TRUSTED_PROXIES（逗号分隔）
 
 [auth]
 # 二选一；均留空时默认读 LEARNINGWIKI_TOKEN（保持注释以兼容纯 OAuth 模式）
@@ -28,7 +28,7 @@ listen = "127.0.0.1:8765" # 非回环监听需同时配置 TLS
 # required_scopes = ["wiki"] # 可选
 
 [web]
-enabled = false # learningwiki mcp http 是否同端口启用 Web UI
+enabled = false # LEARNINGWIKI_WEB_ENABLED
 # state_path = "~/.local/share/learningwiki/web.db" # 默认与学习库同目录
 
 [log]

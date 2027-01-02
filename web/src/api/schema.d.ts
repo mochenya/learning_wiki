@@ -691,15 +691,15 @@ export interface components {
             url?: string;
         };
         ConfigServerStruct: {
-            /** @description 常驻服务监听地址，默认 127.0.0.1:8765 */
+            /** @description 常驻服务监听地址，默认 127.0.0.1:8765（可由 LEARNINGWIKI_LISTEN 覆盖） */
             listen?: string;
-            /** @description 对外暴露的规范 HTTPS 地址，用于同源校验、Secure Cookie 与 OAuth aud */
+            /** @description 对外暴露的规范 HTTPS 地址，用于同源校验、Secure Cookie 与 OAuth aud（可由 LEARNINGWIKI_PUBLIC_URL 覆盖） */
             public_url?: string;
             /** @description 直连公网时的 TLS 证书文件路径 */
             tls_cert_file?: string;
             /** @description 直连公网时的 TLS 私钥文件路径 */
             tls_key_file?: string;
-            /** @description 受信任反代 IP 或 CIDR 白名单，仅命中时读取 X-Real-IP / X-Forwarded-For */
+            /** @description 受信任反代 IP 或 CIDR 白名单，仅命中时读取 X-Real-IP / X-Forwarded-For（可由 LEARNINGWIKI_TRUSTED_PROXIES 逗号分隔覆盖） */
             trusted_proxies?: string[];
         };
         ConfigStorageStruct: {
@@ -1189,7 +1189,7 @@ export interface components {
         WebConfig: {
             /** @description 允许常驻服务管理员安装稳定版，默认关闭 */
             allow_self_update?: boolean;
-            /** @description learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false） */
+            /** @description learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false；可由 LEARNINGWIKI_WEB_ENABLED 覆盖） */
             enabled?: boolean;
             /** @description 可选自定义 web.db 路径，默认与学习库同目录 */
             state_path?: string;

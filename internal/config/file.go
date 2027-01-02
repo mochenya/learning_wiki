@@ -7,9 +7,21 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
+)
+
+const (
+	// EnvListen 覆盖配置文件中的常驻服务监听地址。
+	EnvListen = "LEARNINGWIKI_LISTEN"
+	// EnvPublicURL 覆盖配置文件中的对外规范地址。
+	EnvPublicURL = "LEARNINGWIKI_PUBLIC_URL"
+	// EnvTrustedProxies 覆盖配置文件中的受信任代理列表（逗号分隔的 IP 或 CIDR）。
+	EnvTrustedProxies = "LEARNINGWIKI_TRUSTED_PROXIES"
+	// EnvWebEnabled 覆盖配置文件中的 Web UI 同端口启用开关（true/false/1/0）。
+	EnvWebEnabled = "LEARNINGWIKI_WEB_ENABLED"
 )
 
 // Load 只在默认配置缺失时使用内置值，不创建配置或数据库。
@@ -27,6 +39,9 @@ func Load(custom string) (Config, error) {
 	}
 	if unknown := meta.Undecoded(); len(unknown) > 0 {
 		return c, fmt.Errorf("未知配置项 %s", unknown[0])
+	}
+	if err := applyEnvOverrides(&c); err != nil {
+		return c, err
 	}
 	normalizeConfig(&c)
 	if err := expandPaths(&c); err != nil {
@@ -46,6 +61,36 @@ func Load(custom string) (Config, error) {
 		return c, err
 	}
 	return c, nil
+}
+
+func applyEnvOverrides(c *Config) error {
+	if v := strings.TrimSpace(os.Getenv(EnvListen)); v != "" {
+		c.Server.Listen = v
+	}
+	if v := strings.TrimSpace(os.Getenv(EnvPublicURL)); v != "" {
+		c.Server.PublicURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv(EnvTrustedProxies)); v != "" {
+		raw := strings.Split(v, ",")
+		proxies := make([]string, 0, len(raw))
+		for _, item := range raw {
+			if item = strings.TrimSpace(item); item != "" {
+				proxies = append(proxies, item)
+			}
+		}
+		if len(proxies) == 0 {
+			return fmt.Errorf("%s 不能为空或仅包含分隔符", EnvTrustedProxies)
+		}
+		c.Server.TrustedProxies = proxies
+	}
+	if v := strings.TrimSpace(os.Getenv(EnvWebEnabled)); v != "" {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("%s 无效: 仅支持 true、false、1、0", EnvWebEnabled)
+		}
+		c.Web.Enabled = enabled
+	}
+	return nil
 }
 
 func expandPaths(c *Config) error {

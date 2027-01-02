@@ -394,11 +394,11 @@
         "additionalProperties": false,
         "properties": {
           "listen": {
-            "description": "常驻服务监听地址，默认 127.0.0.1:8765",
+            "description": "常驻服务监听地址，默认 127.0.0.1:8765（可由 LEARNINGWIKI_LISTEN 覆盖）",
             "type": "string"
           },
           "public_url": {
-            "description": "对外暴露的规范 HTTPS 地址，用于同源校验、Secure Cookie 与 OAuth aud",
+            "description": "对外暴露的规范 HTTPS 地址，用于同源校验、Secure Cookie 与 OAuth aud（可由 LEARNINGWIKI_PUBLIC_URL 覆盖）",
             "type": "string"
           },
           "tls_cert_file": {
@@ -410,7 +410,7 @@
             "type": "string"
           },
           "trusted_proxies": {
-            "description": "受信任反代 IP 或 CIDR 白名单，仅命中时读取 X-Real-IP / X-Forwarded-For",
+            "description": "受信任反代 IP 或 CIDR 白名单，仅命中时读取 X-Real-IP / X-Forwarded-For（可由 LEARNINGWIKI_TRUSTED_PROXIES 逗号分隔覆盖）",
             "items": {
               "type": "string"
             },
@@ -1711,7 +1711,7 @@
             "type": "boolean"
           },
           "enabled": {
-            "description": "learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false）",
+            "description": "learningwiki mcp http 启动时是否同端口启用 Web UI（默认 false；可由 LEARNINGWIKI_WEB_ENABLED 覆盖）",
             "type": "boolean"
           },
           "state_path": {

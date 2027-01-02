@@ -141,17 +141,13 @@ func (c Config) CheckOAuth() error {
 	return nil
 }
 
-// CheckListener 拒绝把明文 MCP 暴露到非回环地址。
+// CheckListener 校验监听地址格式与 TLS 证书、私钥是否成对配置。
 func (c Config) CheckListener() error {
-	host, _, err := net.SplitHostPort(c.Server.Listen)
-	if err != nil {
+	if _, _, err := net.SplitHostPort(c.Server.Listen); err != nil {
 		return err
 	}
 	if (c.Server.Cert == "") != (c.Server.Key == "") {
 		return errors.New("TLS 证书和私钥需同时配置")
-	}
-	if !loopback(host) && c.Server.Cert == "" {
-		return errors.New("非回环监听必须配置 TLS")
 	}
 	return nil
 }
