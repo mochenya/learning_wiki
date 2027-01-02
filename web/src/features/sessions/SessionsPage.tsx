@@ -6,10 +6,13 @@ import { getErrorMessage } from '@/api/problem';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ErrorNotice, LoadMoreButton } from '@/components/ui/feedback';
 import { Input } from '@/components/ui/input';
 import { conceptTreeQueryOptions } from '@/features/concepts/queries';
 import { formatDateTime, formatExpressionKind } from '@/lib/format';
 import { sessionListInfiniteQueryOptions } from './queries';
+
+const VISIBLE_CONCEPT_LIMIT = 14;
 
 /**
  * 学习记录时间线页面（/sessions）。
@@ -18,10 +21,28 @@ import { sessionListInfiniteQueryOptions } from './queries';
 export function SessionsPage() {
   const navigate = useNavigate();
   const search = useSearch({ from: '/_shell/sessions' });
-  const [keywordInput, setKeywordInput] = useState(search.q ?? '');
+  const urlQuery = search.q ?? '';
+  const [keywordInput, setKeywordInput] = useState(urlQuery);
+  const [syncedQuery, setSyncedQuery] = useState(urlQuery);
+  if (urlQuery !== syncedQuery) {
+    setSyncedQuery(urlQuery);
+    setKeywordInput(urlQuery);
+  }
 
   const treeQuery = useQuery(conceptTreeQueryOptions());
   const concepts = treeQuery.data?.items ?? [];
+
+  const visibleConcepts = (() => {
+    const base: Array<{ id: string; title: string }> = concepts.slice(0, VISIBLE_CONCEPT_LIMIT);
+    if (!search.concept || base.some((concept) => concept.id === search.concept)) {
+      return base;
+    }
+    const selected = concepts.find((concept) => concept.id === search.concept);
+    if (selected) {
+      return [...base, selected];
+    }
+    return treeQuery.isLoading ? base : [...base, { id: search.concept, title: search.concept }];
+  })();
 
   const sessionsQuery = useInfiniteQuery(
     sessionListInfiniteQueryOptions({
@@ -35,11 +56,13 @@ export function SessionsPage() {
 
   const handleSubmitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const trimmed = keywordInput.trim();
+    setKeywordInput(trimmed);
     void navigate({
       to: '/sessions',
       search: {
         ...search,
-        q: keywordInput.trim() || undefined,
+        q: trimmed || undefined,
       },
     });
   };
@@ -74,7 +97,6 @@ export function SessionsPage() {
           {items.length > 0 ? <Badge variant="sage">已加载 {items.length} 条</Badge> : null}
         </header>
 
-        {/* 搜索与概念筛选 */}
         <div className="space-y-3">
           <form onSubmit={handleSubmitSearch} className="flex gap-2">
             <div className="relative flex-1">
@@ -97,9 +119,9 @@ export function SessionsPage() {
             ) : null}
           </form>
 
-          {concepts.length > 0 ? (
+          {visibleConcepts.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
-              {concepts.slice(0, 14).map((concept) => {
+              {visibleConcepts.map((concept) => {
                 const active = search.concept === concept.id;
                 return (
                   <button
@@ -108,8 +130,8 @@ export function SessionsPage() {
                     onClick={() => handleSelectConcept(concept.id)}
                     className={
                       active
-                        ? 'rounded-full border border-pine bg-pine px-3 py-1 text-xs font-medium text-pine-foreground cursor-pointer'
-                        : 'rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink-muted transition-colors hover:border-sage hover:text-pine cursor-pointer'
+                        ? 'cursor-pointer rounded-full border border-pine bg-pine px-3 py-1 text-xs font-medium text-pine-foreground'
+                        : 'cursor-pointer rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink-muted transition-colors hover:border-sage hover:text-pine'
                     }
                   >
                     {concept.title}
@@ -120,16 +142,16 @@ export function SessionsPage() {
           ) : null}
         </div>
 
-        {/* 列表主体 */}
         {sessionsQuery.isLoading ? (
           <div className="space-y-3">
             <div className="h-28 animate-pulse rounded-[var(--radius-card)] bg-surface" />
             <div className="h-28 animate-pulse rounded-[var(--radius-card)] bg-surface" />
           </div>
         ) : sessionsQuery.error ? (
-          <Card className="border-rust/30 bg-rust-tint text-sm text-rust">
-            {getErrorMessage(sessionsQuery.error, '加载学习记录失败')}
-          </Card>
+          <ErrorNotice
+            variant="card"
+            message={getErrorMessage(sessionsQuery.error, '加载学习记录失败')}
+          />
         ) : items.length === 0 ? (
           <Card className="py-12 text-center">
             <p className="font-serif text-lg font-medium text-pine">没有找到学习记录</p>
@@ -196,18 +218,11 @@ export function SessionsPage() {
               </div>
             ))}
 
-            {sessionsQuery.hasNextPage ? (
-              <div className="flex justify-center pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void sessionsQuery.fetchNextPage()}
-                  disabled={sessionsQuery.isFetchingNextPage}
-                >
-                  {sessionsQuery.isFetchingNextPage ? '加载中...' : '加载更多'}
-                </Button>
-              </div>
-            ) : null}
+            <LoadMoreButton
+              hasNextPage={sessionsQuery.hasNextPage}
+              isFetchingNextPage={sessionsQuery.isFetchingNextPage}
+              onLoadMore={() => void sessionsQuery.fetchNextPage()}
+            />
           </div>
         )}
       </div>

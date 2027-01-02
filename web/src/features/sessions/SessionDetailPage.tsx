@@ -4,6 +4,7 @@ import { ArrowLeft, Network } from 'lucide-react';
 import { getErrorMessage } from '@/api/problem';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ErrorNotice } from '@/components/ui/feedback';
 import { SessionDetailContent } from './SessionDetailContent';
 import { sessionDetailQueryOptions } from './queries';
 
@@ -40,9 +41,10 @@ export function SessionDetailPage() {
             <div className="h-32 animate-pulse rounded-2xl bg-paper" />
           </Card>
         ) : sessionQuery.error ? (
-          <Card className="border-rust/30 bg-rust-tint text-sm text-rust">
-            {getErrorMessage(sessionQuery.error, '未找到该条学习记录')}
-          </Card>
+          <ErrorNotice
+            variant="card"
+            message={getErrorMessage(sessionQuery.error, '未找到该条学习记录')}
+          />
         ) : sessionQuery.data ? (
           <Card className="space-y-5 p-6 sm:p-7">
             <div className="border-b border-line pb-4">

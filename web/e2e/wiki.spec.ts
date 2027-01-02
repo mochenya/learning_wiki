@@ -1,57 +1,34 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
+import { resolve } from 'node:path';
 import { expect, test as base } from '@playwright/test';
+import { createIsolatedEnv, runCLI, startLearningWikiServer } from './server';
 
-const binary = resolve(
-  '../bin',
-  process.platform === 'win32' ? 'learningwiki.exe' : 'learningwiki',
-);
-const sample = resolve('../docs/examples/pod.create.json');
+const sample = resolve(import.meta.dirname, '../../docs/examples/pod.create.json');
 const title = '为什么 Kubernetes 需要 Pod';
 
 // 每例使用独立的真实数据库和随机回环端口。只传入临时路径，避免继承个人库配置或凭据。
 const test = base.extend({
   page: async ({ page }, runTest) => {
-    const home = await mkdtemp(join(tmpdir(), 'learningwiki-e2e-'));
-    const env = {
-      HOME: home,
-      USERPROFILE: home,
-      AppData: home,
-      XDG_CONFIG_HOME: join(home, 'config'),
-      XDG_DATA_HOME: join(home, 'data'),
-      XDG_STATE_HOME: join(home, 'state'),
-    };
+    const isolated = await createIsolatedEnv('learningwiki-e2e-');
     try {
-      execFileSync(binary, ['init'], { env });
-      execFileSync(binary, ['session', 'upsert', '--file', sample], { env });
-      const server = spawn(binary, ['web', '--listen', '127.0.0.1:0', '--no-open'], {
-        env,
-        stdio: ['ignore', 'pipe', 'inherit'],
+      runCLI(['init'], isolated.env);
+      runCLI(['session', 'upsert', '--file', sample], isolated.env);
+      // 仅从本次进程的启动输出提取一次性链接，不依赖固定等待时间。
+      const server = await startLearningWikiServer({
+        args: ['web', '--listen', '127.0.0.1:0', '--no-open'],
+        env: isolated.env,
+        stream: 'stdout',
+        match: /http:\/\/127\.0\.0\.1:\d+\/auth\/local\?code=\S+/,
+        errorMessage: '服务退出，未生成本机授权链接',
       });
-      const closed = once(server, 'close');
       try {
-        // 仅从本次进程的启动输出提取一次性链接，不依赖固定等待时间。
-        const lines = createInterface({ input: server.stdout });
-        for await (const line of lines) {
-          const url = line.match(/http:\/\/127\.0\.0\.1:\d+\/auth\/local\?code=\S+/)?.[0];
-          if (url) {
-            await page.goto(url);
-            await expect(page.getByRole('heading', { name: '知识图谱' })).toBeVisible();
-            await runTest(page);
-            return;
-          }
-        }
-        throw new Error('服务退出，未生成本机授权链接');
+        await page.goto(server.matched);
+        await expect(page.getByRole('heading', { name: '知识图谱' })).toBeVisible();
+        await runTest(page);
       } finally {
-        server.kill();
-        await closed;
+        await server.stop();
       }
     } finally {
-      await rm(home, { recursive: true, force: true });
+      await isolated.cleanup();
     }
   },
 });
