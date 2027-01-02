@@ -4,13 +4,25 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
 ### 新增
 
 - Web 设置新增「关于与更新」，可查看构建信息、检查并安装稳定版更新。本机独立 Web 可在更新后立即重启并自动刷新页面。
+- 新增 MCP 工具调用审计日志（`GET /api/v1/web/logs/mcp` 与审计页 MCP 调用视图），仅记录工具名、客户端、耗时与写入动作等脱敏元数据，不保存参数与学习正文。`web.db` 升级至版本 4（启用 Web 时自动迁移，无需停机；升级前建议单独备份 `web.db`，演练恢复请另选目录）。
+- 新增 Docker 独立容器部署支持（`Dockerfile`、`compose.yaml`、`.env.example` 与启动脚本）及环境变量覆盖（`LEARNINGWIKI_LISTEN`、`LEARNINGWIKI_PUBLIC_URL`、`LEARNINGWIKI_TRUSTED_PROXIES`、`LEARNINGWIKI_WEB_ENABLED`）。
 
 ### 变更
 
 - `learningwiki web` 默认监听 `127.0.0.1:8766`。需要随机端口时使用 `--listen 127.0.0.1:0`。
+- 允许在容器或反向代理前置场景下配置非回环 HTTP 监听，`learningwiki init` 兼容只读配置文件。
+
+### 修复
+
+- 修复 `web.db` 跨版本升级时的迁移标志表校验。
+- 修复更新服务未启用时 HTTP 503 误报 `AUTH_NOT_CONFIGURED` 的问题，统一返回 `SERVICE_UNAVAILABLE`。
+- 修复 TLS 请求下 `Origin` 同源校验降级放行与 `session list --to` 帮助文案被覆盖的问题，避免 `config.Save` 修改调用方切片。
+- 修复前端知识图谱拖拽与力导向布局耦合以及设置表单重载丢失反馈提示的问题。
 
 ## [0.2.0] - 2026-12-26
 
