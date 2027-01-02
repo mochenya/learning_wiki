@@ -1,8 +1,8 @@
 # Web API v1 契约与鉴权设计
 
-[CLI 与 MCP 接口](api.md) · [OpenAPI 3.1 规范](openapi.json) · [开发规范](conventions.md) · [使用与部署](usage.md)
+[CLI 与 MCP 接口](api.md) · [OpenAPI 3.1 规范](openapi.json) · [后端指南](agents/backend.md) · [使用与部署](usage.md)
 
-> Web API v1 基于 **Gin + Huma v2（`humagin`）** 构建，是与 CLI、MCP 平级的第三个入口。所有学习业务读写均复用 `internal/app`（或远程 `transport.Client`）及导出响应模型，写入校验复用 [Session Schema](upsert-session.schema.json) 与 [Concept Schema](upsert-concept.schema.json) 唯一真源，不改动 `learningwiki.db` 的结构与 `/mcp` 协议。
+> Web API v1 基于 **Gin + Huma v2（`humagin`）** 构建，是与 CLI、MCP 平级的第三个入口。本页作为路由、权限与安全边界的人类速查目录；完整请求/响应模型与字段校验范围以 [OpenAPI 3.1 规范](openapi.json) 与交互式 `/docs` 为唯一真源。所有学习业务读写均复用 `internal/app`（或远程 `transport.Client`），写入校验复用 [Session Schema](upsert-session.schema.json) 与 [Concept Schema](upsert-concept.schema.json)，不改动 `learningwiki.db` 的结构与 `/mcp` 协议。
 
 ## 运行模式与安全边界
 
@@ -71,7 +71,7 @@ Web 端使用**有状态 Session + `HttpOnly` Cookie（`lw_session`）**：
 | 方法与路径 | 权限 | 输入 / 参数 | 说明 |
 |---|---|---|---|
 | `GET /api/v1/web/settings` | 管理员 | 无 | 返回全部当前生效的 `web_settings` |
-| `PATCH /api/v1/web/settings` | 管理员 | 局部 JSON 对象（拒绝未知键） | 白名单键：`allow_anonymous`、`hide_source_locator`、`robots_disallow`、`session_ttl_days`(1..90)、`site_title`(1..80)、`site_subtitle`(0..200)、`access_log_enabled`、`access_log_retention_days`(1..365) |
+| `PATCH /api/v1/web/settings` | 管理员 | 局部 JSON 对象（拒绝未知键） | 白名单键：`allow_anonymous`、`hide_source_locator`、`robots_disallow`、`session_ttl_days`、`site_title`、`site_subtitle`、`access_log_enabled`、`access_log_retention_days`（取值范围见 OpenAPI） |
 | `GET /api/v1/web/logs/access` | 管理员 | `actor`(`anonymous`/`admin`), `ip`, `limit`(1..100), `cursor` | 分页返回 API 访问记录（跳过静态资源、`/api/v1/meta` 及日志查询自身） |
 | `GET /api/v1/web/logs/auth` | 管理员 | `event`, `ip`, `limit`(1..100), `cursor` | 分页返回安全审计事件（`login_ok`、`login_fail`、`logout`、`kick`、`settings_updated`） |
 | `GET /api/v1/web/logs/mcp` | 管理员 | `tool`, `status`, `ip`, `limit`(1..100), `cursor` | 分页返回脱敏 MCP 工具调用记录，包含客户端、结果、耗时和写入动作，不包含工具参数或学习正文 |

@@ -1,6 +1,6 @@
 # 领域原语与建模规范（Domain）
 
-[设计理念](philosophy.md) · [开发规范](conventions.md) · [Session Schema](upsert-session.schema.json) · [Concept Schema](upsert-concept.schema.json) · [样例](examples/README.md)
+[设计理念](philosophy.md) · [接口契约](api.md) · [Session Schema](upsert-session.schema.json) · [Concept Schema](upsert-concept.schema.json) · [样例](examples/README.md)
 
 ## 核心原语：2 种节点 + 2 种边
 
@@ -35,18 +35,11 @@ Schema 之外的核心领域约定：
 
 ### Concept
 
-写入字段与约束以 [upsert-concept.schema.json](upsert-concept.schema.json) 为唯一真源，参考 [concepts.json](examples/concepts.json)。专题正文可随跨会话积累与更可靠资料持续修订，与保留历史经历的 Session 互补。
+写入字段与基础约束以 [upsert-concept.schema.json](upsert-concept.schema.json) 为**唯一真源**，参考 [concepts.json](examples/concepts.json)。专题正文可随跨会话积累与更可靠资料持续修订，与保留历史经历的 Session 互补。
 
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `id` | string | 稳定可读 slug，改名时不变 |
-| `title` | string | 可读名称 |
-| `level` | `domain` \| `topic` | `domain` 为顶层大领域（`parent_ids` 必空）；`topic` 为下属专题（`parent_ids` 至少 1 个） |
-| `aliases` | string[] | 同义名与常用英文，用于检索和防重 |
-| `parent_ids` | string[] | 指向父级 Concept，动态计算层级（不存死数字 depth） |
-| `summary` | string? | 一句话界定范围 |
-| `body` | string? | Markdown 正文；跨会话出现有价值的综合时再写，重要结论附依据 |
-| `created_at`、`updated_at` | datetime | 服务端维护的创建与最近修订时间（新增反链通过查询体现） |
+Schema 之外的核心约定：
+- **稳定标识与层级**：`id` 为改名时不变的可读 slug；`domain` 为顶层大领域（`parent_ids` 必空），`topic` 为下属专题（`parent_ids` 至少 1 个）；层级由 `parent_ids` 动态计算，不存固定 `depth`。
+- **正文与服务端时间**：`body` 仅在跨会话出现有价值的综合时再写，重要结论附依据；`created_at` 与 `updated_at` 由服务端维护（新增反链通过查询体现）。
 
 ### 联合创建与读取
 
@@ -68,6 +61,8 @@ Schema 之外的核心领域约定：
 - **疑惑引用与状态演化**：同场继续讨论同一问题时复用原 `doubt.id`；`ref` 必须指向本场已存在（含同次新增）的表达 ID，避免重复写同一段推理。若后续表达表明问题重现，允许状态从 `resolved` 回退到 `partial`。跨会话区分疑惑的逻辑身份为 `(session_id, doubt_id)`（具体跨会话引用语法待实现时再定）。
 
 ## Agent 提取与口语整理预期
+
+> 以下内容仅在调整写入 Schema、使用技能或核对验收样例时参考。
 
 > **写入指引**：重点观察用户反复追问、主动复述、预测、质疑和纠正 AI 的位置。先判断是续接已有学习主线还是另建记录，再按顺序写覆盖范围与局部关注点，摘取少数关键表达与有依据的疑惑（复用表达 ID，避免多处重复），最后补标题与概述并对照原文复核主语、条件与不确定词。
 

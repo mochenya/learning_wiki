@@ -1,6 +1,6 @@
 # 更新日志
 
-按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，版本规则见[开发规范](docs/conventions.md#构建与发布)。
+按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，版本规则见[发版与依赖维护](docs/agents/release.md#版本号与标签规则)。
 
 ## [Unreleased]
 

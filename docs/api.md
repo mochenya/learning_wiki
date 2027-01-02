@@ -1,6 +1,6 @@
 # CLI 与 MCP 接口契约
 
-实际使用路径见[使用指南](usage.md)，模块边界见[开发规范](conventions.md)，浏览器端接口见[Web API v1](web-api.md)。写入字段以 [Session Schema](upsert-session.schema.json) 和 [Concept Schema](upsert-concept.schema.json) 为准。
+实际使用路径见[使用指南](usage.md)，模块边界见[项目指南](../AGENTS.md)与[后端指南](agents/backend.md)，浏览器端接口见[Web API v1](web-api.md)。写入字段以 [Session Schema](upsert-session.schema.json) 和 [Concept Schema](upsert-concept.schema.json) 为准。
 
 ## 八个业务用例
 

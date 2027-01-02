@@ -1,6 +1,6 @@
 # 设计理念与核心要点（Philosophy）
 
-[领域原语](domain.md) · [开发规范](conventions.md) · [Session Schema](upsert-session.schema.json) · [Concept Schema](upsert-concept.schema.json) · [样例](examples/README.md)
+[领域原语](domain.md) · [接口契约](api.md) · [Web API 速查](web-api.md) · [使用与部署](usage.md) · [样例](examples/README.md)
 
 > Learning Wiki 是一个面向持续学习的个人知识外脑，供各类 AI 助手在学习过程中按需读取与沉淀。优先面向计算机领域的深入追问场景，核心模型本身通用。本文件记录“为什么要这样设计”以及已经拍板的关键考虑点，供后续新会话无损对齐。
 
@@ -14,7 +14,7 @@
 
 ## 已拍板的顶层边界
 
-以下为已对齐的产品与工程大方向（具体方案见[架构](conventions.md)与[使用流程](usage.md)）：
+以下为已对齐的产品与工程大方向（具体方案见[项目架构](../AGENTS.md)与[使用流程](usage.md)）：
 - **学习时主动检索**：进入与学习相关的对话时，主动按当前问题召回相关的局部旧记录，不把整段无关历史灌进上下文。
 - **收尾时创建或更新**：一段连续问答告一段落后，按授权创建新 `Session` 或局部更新已有 `Session`，缺失的概念可以同时创建。
 - **CLI + MCP 复用核心**：同时提供 CLI 与 MCP 两种入口，复用同一套核心逻辑；重点做好**参数校验**，**不过度设计鉴权**。

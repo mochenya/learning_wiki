@@ -70,7 +70,7 @@ make build-all
 | `learningwiki version` | 仅版本，加 `--json` 返回 JSON 字符串 |
 | `learningwiki version --verbose` | 版本、提交、Go 版本和目标平台，加 `--json` 返回含 `version`、`commit`、`go_version`、`os`、`arch` 的对象，构建时注入时间后另含 `build_time` |
 
-版本查询无需配置或数据库。版本末尾的 `-dirty` 表示构建时工作区有未提交的变化。详见[构建与发布规范](conventions.md#构建与发布)。
+版本查询无需配置或数据库。版本末尾的 `-dirty` 表示构建时工作区有未提交的变化。详见[发版与依赖维护](agents/release.md#版本号与标签规则)。
 
 ## 一次学习通常只要一次读、一次写
 
