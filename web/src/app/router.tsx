@@ -13,7 +13,7 @@ import { AppShell } from '@/app/layout/AppShell';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { metaQueryOptions, resolveAccessMode } from '@/features/auth/queries';
-import type { DoubtFilterPreset } from '@/features/doubts/queries';
+import { DOUBT_FILTER_PRESETS, type DoubtFilterPreset } from '@/features/doubts/queries';
 
 const AtlasPage = lazyRouteComponent(() => import('@/features/atlas/AtlasPage'), 'AtlasPage');
 const AuditPage = lazyRouteComponent(() => import('@/features/audit/AuditPage'), 'AuditPage');
@@ -36,9 +36,11 @@ const SettingsPage = lazyRouteComponent(
   'SettingsPage',
 );
 
-/**
- * 根路由：同步浏览器标题。
- */
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/** 根路由：同步浏览器标题。 */
 function RootLayout() {
   const { data: meta } = useQuery(metaQueryOptions());
 
@@ -50,9 +52,7 @@ function RootLayout() {
   return <Outlet />;
 }
 
-/**
- * 带左侧 Sidebar 的受保护主布局；未登录且未开启访客浏览时跳转至 /login。
- */
+/** 带左侧 Sidebar 的受保护主布局；未登录且未开启访客浏览时跳转至 /login。 */
 function ShellLayout() {
   const navigate = useNavigate();
   const { data: meta, isLoading, error } = useQuery(metaQueryOptions());
@@ -98,10 +98,8 @@ function ShellLayout() {
   );
 }
 
-/**
- * 仅管理员可访问的管理页面守卫（保护 /audit 与 /settings）。
- */
-function AdminOnlyPage({ children }: { children: React.ReactNode }) {
+/** 仅管理员可访问的管理页面布局守卫（保护 /audit 与 /settings）。 */
+function AdminOnlyLayout() {
   const { data: meta } = useQuery(metaQueryOptions());
   if (!meta?.authenticated) {
     return (
@@ -116,12 +114,10 @@ function AdminOnlyPage({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  return <>{children}</>;
+  return <Outlet />;
 }
 
-/**
- * 404 兜底页面。
- */
+/** 404 兜底页面。 */
 function NotFoundPage() {
   return (
     <div className="flex h-full items-center justify-center bg-paper p-6">
@@ -153,6 +149,7 @@ const shellRoute = createRoute({
   component: ShellLayout,
 });
 
+/** 知识图谱页的 URL 选中节点查询参数。 */
 export interface AtlasSearchParams {
   node?: string | undefined;
   kind?: 'concept' | 'session' | undefined;
@@ -162,7 +159,7 @@ const atlasRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/',
   validateSearch: (search: Record<string, unknown>): AtlasSearchParams => {
-    const node = typeof search.node === 'string' && search.node ? search.node : undefined;
+    const node = nonEmptyString(search.node);
     const kind =
       search.kind === 'concept' || search.kind === 'session'
         ? search.kind
@@ -180,6 +177,7 @@ const conceptDetailRoute = createRoute({
   component: ConceptDetailPage,
 });
 
+/** 学习记录列表页的 URL 筛选参数。 */
 export interface SessionsSearchParams {
   q?: string | undefined;
   concept?: string | undefined;
@@ -190,9 +188,9 @@ const sessionsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/sessions',
   validateSearch: (search: Record<string, unknown>): SessionsSearchParams => ({
-    q: typeof search.q === 'string' && search.q ? search.q : undefined,
-    concept: typeof search.concept === 'string' && search.concept ? search.concept : undefined,
-    provider: typeof search.provider === 'string' && search.provider ? search.provider : undefined,
+    q: nonEmptyString(search.q),
+    concept: nonEmptyString(search.concept),
+    provider: nonEmptyString(search.provider),
   }),
   component: SessionsPage,
 });
@@ -203,6 +201,7 @@ const sessionDetailRoute = createRoute({
   component: SessionDetailPage,
 });
 
+/** 疑惑追踪页的 URL 筛选参数。 */
 export interface DoubtsSearchParams {
   status?: DoubtFilterPreset | undefined;
   concept?: string | undefined;
@@ -212,37 +211,34 @@ const doubtsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/doubts',
   validateSearch: (search: Record<string, unknown>): DoubtsSearchParams => {
-    const validStatus: DoubtFilterPreset[] = ['open', 'unknown', 'resolved', 'all'];
-    const status =
-      typeof search.status === 'string' && validStatus.includes(search.status as DoubtFilterPreset)
-        ? (search.status as DoubtFilterPreset)
-        : undefined;
+    const rawStatus = nonEmptyString(search.status);
+    const status = rawStatus
+      ? DOUBT_FILTER_PRESETS.find((preset) => preset === rawStatus)
+      : undefined;
     return {
       status,
-      concept: typeof search.concept === 'string' && search.concept ? search.concept : undefined,
+      concept: nonEmptyString(search.concept),
     };
   },
   component: DoubtsPage,
 });
 
-const auditRoute = createRoute({
+const adminRoute = createRoute({
   getParentRoute: () => shellRoute,
+  id: '_admin',
+  component: AdminOnlyLayout,
+});
+
+const auditRoute = createRoute({
+  getParentRoute: () => adminRoute,
   path: '/audit',
-  component: () => (
-    <AdminOnlyPage>
-      <AuditPage />
-    </AdminOnlyPage>
-  ),
+  component: AuditPage,
 });
 
 const settingsRoute = createRoute({
-  getParentRoute: () => shellRoute,
+  getParentRoute: () => adminRoute,
   path: '/settings',
-  component: () => (
-    <AdminOnlyPage>
-      <SettingsPage />
-    </AdminOnlyPage>
-  ),
+  component: SettingsPage,
 });
 
 const routeTree = rootRoute.addChildren([
@@ -253,11 +249,11 @@ const routeTree = rootRoute.addChildren([
     sessionsRoute,
     sessionDetailRoute,
     doubtsRoute,
-    auditRoute,
-    settingsRoute,
+    adminRoute.addChildren([auditRoute, settingsRoute]),
   ]),
 ]);
 
+/** 应用全局路由实例。 */
 export const router = createRouter({
   routeTree,
   defaultErrorComponent: () => (

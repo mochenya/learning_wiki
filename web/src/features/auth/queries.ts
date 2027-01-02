@@ -10,11 +10,7 @@ export const authQueryKeys = {
   meta: () => ['auth', 'meta'] as const,
 };
 
-/**
- * 根据服务端能力矩阵判定当前访问态。
- *
- * @param meta GET /api/v1/meta 返回的能力声明
- */
+/** 根据服务端能力矩阵判定当前访问态。 */
 export function resolveAccessMode(
   meta: MetaInfo,
 ): 'authenticated' | 'anonymous' | 'login_required' {

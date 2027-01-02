@@ -5,8 +5,7 @@ import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { formatConceptLevel, formatShortDateTime } from '@/lib/format';
-
-import { searchConceptsOptions, searchContextOptions } from './queries';
+import { searchConceptsQueryOptions, searchContextQueryOptions } from './queries';
 
 export interface CommandSearchDialogProps {
   open: boolean;
@@ -37,9 +36,9 @@ export function CommandSearchDialog({ open, onOpenChange }: CommandSearchDialogP
     onOpenChange(nextOpen);
   };
 
-  const conceptsQuery = useQuery({ ...searchConceptsOptions(debouncedQuery), enabled: open });
+  const conceptsQuery = useQuery({ ...searchConceptsQueryOptions(debouncedQuery), enabled: open });
   const contextQuery = useQuery({
-    ...searchContextOptions(debouncedQuery),
+    ...searchContextQueryOptions(debouncedQuery),
     enabled: open && debouncedQuery.length > 0,
   });
 

@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { statusOptions, useAutoCheck } from '@/features/settings/system/queries';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   BookOpen,
@@ -18,9 +17,9 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { BrandMark } from '@/components/brand/BrandMark';
 import { Button } from '@/components/ui/button';
-import type { MetaInfo } from '@/features/auth/queries';
-import { useLogoutMutation } from '@/features/auth/queries';
+import { useLogoutMutation, type MetaInfo } from '@/features/auth/queries';
 import { CommandSearchDialog } from '@/features/search/CommandSearchDialog';
+import { updateStatusQueryOptions, useAutoCheck } from '@/features/settings/system/queries';
 import { cn } from '@/lib/cn';
 
 const SIDEBAR_STORAGE_KEY = 'learningwiki.sidebar.collapsed';
@@ -29,7 +28,6 @@ interface NavItem {
   to: '/' | '/sessions' | '/doubts' | '/audit' | '/settings';
   label: string;
   icon: typeof Network;
-  adminOnly?: boolean;
 }
 
 const PRIMARY_NAV: NavItem[] = [
@@ -39,10 +37,49 @@ const PRIMARY_NAV: NavItem[] = [
 ];
 
 const ADMIN_NAV: NavItem[] = [
-  { to: '/audit', label: '日志与审计', icon: ShieldCheck, adminOnly: true },
-  { to: '/settings', label: '设置', icon: Settings, adminOnly: true },
+  { to: '/audit', label: '日志与审计', icon: ShieldCheck },
+  { to: '/settings', label: '设置', icon: Settings },
 ];
 
+interface NavGroupProps {
+  title: string;
+  items: readonly NavItem[];
+  isCompact: boolean;
+  isRouteActive: (to: NavItem['to']) => boolean;
+}
+
+function NavGroup({ title, items, isCompact, isRouteActive }: NavGroupProps) {
+  return (
+    <div className="space-y-1">
+      {!isCompact ? (
+        <div className="px-2.5 pb-1 text-xs font-medium text-ink-muted/85">{title}</div>
+      ) : null}
+      {items.map((item) => {
+        const Icon = item.icon;
+        const active = isRouteActive(item.to);
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            title={isCompact ? item.label : undefined}
+            className={cn(
+              'relative flex items-center gap-2.5 rounded-[var(--radius-control)] text-sm font-medium transition-[color,background-color] duration-200 before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-brass before:opacity-0',
+              isCompact ? 'h-10 w-10 justify-center self-center' : 'px-3 py-2.5',
+              active
+                ? 'bg-sage-tint text-pine before:opacity-100'
+                : 'text-ink-muted hover:bg-surface/80 hover:text-ink',
+            )}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            {!isCompact ? <span className="truncate">{item.label}</span> : null}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+/** AppShell 组件属性。 */
 export interface AppShellProps {
   meta: MetaInfo;
   children: ReactNode;
@@ -55,7 +92,7 @@ export interface AppShellProps {
 export function AppShell({ meta, children }: AppShellProps) {
   const navigate = useNavigate();
   useAutoCheck(meta.authenticated);
-  const { data: system } = useQuery({ ...statusOptions, enabled: meta.authenticated });
+  const { data: system } = useQuery({ ...updateStatusQueryOptions(), enabled: meta.authenticated });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const logoutMutation = useLogoutMutation();
 
@@ -68,6 +105,7 @@ export function AppShell({ meta, children }: AppShellProps) {
   });
   const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  // 利用打开时的路径派生开关态，路由切换时无需额外 Effect 自动收起抽屉
   const mobileOpen = mobileMenuPath === pathname;
 
   const toggleCollapsed = () => {
@@ -103,9 +141,9 @@ export function AppShell({ meta, children }: AppShellProps) {
   const handleLogout = async () => {
     try {
       await logoutMutation.mutateAsync();
-      await navigate({ to: '/login', replace: true });
     } catch {
       // 忽略异常并回到登录页
+    } finally {
       await navigate({ to: '/login', replace: true });
     }
   };
@@ -171,60 +209,20 @@ export function AppShell({ meta, children }: AppShellProps) {
       </button>
 
       <nav className="flex flex-1 flex-col gap-5 overflow-y-auto" aria-label="主导航">
-        <div className="space-y-1">
-          {!isCompact ? (
-            <div className="px-2.5 pb-1 text-xs font-medium text-ink-muted/85">知识库</div>
-          ) : null}
-          {PRIMARY_NAV.map((item) => {
-            const Icon = item.icon;
-            const active = isRouteActive(item.to);
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                title={isCompact ? item.label : undefined}
-                className={cn(
-                  'relative flex items-center gap-2.5 rounded-[var(--radius-control)] text-sm font-medium transition-[color,background-color] duration-200 before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-brass before:opacity-0',
-                  isCompact ? 'h-10 w-10 justify-center self-center' : 'px-3 py-2.5',
-                  active
-                    ? 'bg-sage-tint text-pine before:opacity-100'
-                    : 'text-ink-muted hover:bg-surface/80 hover:text-ink',
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {!isCompact ? <span className="truncate">{item.label}</span> : null}
-              </Link>
-            );
-          })}
-        </div>
+        <NavGroup
+          title="知识库"
+          items={PRIMARY_NAV}
+          isCompact={isCompact}
+          isRouteActive={isRouteActive}
+        />
 
         {meta.authenticated ? (
-          <div className="space-y-1">
-            {!isCompact ? (
-              <div className="px-2.5 pb-1 text-xs font-medium text-ink-muted/85">管理</div>
-            ) : null}
-            {ADMIN_NAV.map((item) => {
-              const Icon = item.icon;
-              const active = isRouteActive(item.to);
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  title={isCompact ? item.label : undefined}
-                  className={cn(
-                    'relative flex items-center gap-2.5 rounded-[var(--radius-control)] text-sm font-medium transition-[color,background-color] duration-200 before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-brass before:opacity-0',
-                    isCompact ? 'h-10 w-10 justify-center self-center' : 'px-3 py-2.5',
-                    active
-                      ? 'bg-sage-tint text-pine before:opacity-100'
-                      : 'text-ink-muted hover:bg-surface/80 hover:text-ink',
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  {!isCompact ? <span className="truncate">{item.label}</span> : null}
-                </Link>
-              );
-            })}
-          </div>
+          <NavGroup
+            title="管理"
+            items={ADMIN_NAV}
+            isCompact={isCompact}
+            isRouteActive={isRouteActive}
+          />
         ) : null}
       </nav>
 
@@ -296,7 +294,6 @@ export function AppShell({ meta, children }: AppShellProps) {
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-paper">
-      {/* 桌面端左侧 Sidebar */}
       <aside
         className={cn(
           'hidden shrink-0 border-r border-line bg-sidebar transition-[width] duration-200 md:block',
@@ -306,7 +303,6 @@ export function AppShell({ meta, children }: AppShellProps) {
         {renderSidebarContent(collapsed)}
       </aside>
 
-      {/* 移动端浮起菜单入口（不占整行顶栏高度） */}
       <Button
         type="button"
         variant="outline"
@@ -318,7 +314,6 @@ export function AppShell({ meta, children }: AppShellProps) {
         <Menu className="h-4 w-4" />
       </Button>
 
-      {/* 移动端侧栏抽屉 */}
       {mobileOpen ? (
         <div className="fixed inset-0 z-40 flex md:hidden">
           <div
@@ -331,7 +326,6 @@ export function AppShell({ meta, children }: AppShellProps) {
         </div>
       ) : null}
 
-      {/* 右侧主内容区 */}
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">{children}</main>
 
       <CommandSearchDialog open={searchOpen} onOpenChange={setSearchOpen} />

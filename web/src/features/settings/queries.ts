@@ -115,7 +115,7 @@ export function useRevokeOtherSessionsMutation() {
 }
 
 /**
- * 读取本机配置文件视图（仅本机模式可用）。
+ * 读取本机配置文件视图（由 can_manage_config 决定是否可用）。
  */
 export function localConfigQueryOptions(enabled: boolean) {
   return queryOptions({

@@ -1,56 +1,125 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getErrorMessage } from '@/api/problem';
 import { Button } from '@/components/ui/button';
 import { Card, InsetPanel } from '@/components/ui/card';
+import { ErrorNotice } from '@/components/ui/feedback';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { formatDateTime } from '@/lib/format';
-import { oauthQuery, useApplyOAuth, useProbe, type OAuthConfig, type Snapshot } from './queries';
+import { omitUndefined } from '@/lib/omitUndefined';
+import {
+  oauthQueryOptions,
+  useApplyOAuth,
+  useProbeOAuthMutation,
+  type OAuthConfig,
+  type OAuthSnapshot,
+} from './queries';
 
-const states = {
+const OAUTH_STATES = {
   disabled: '已关闭',
   ready: '运行正常',
   degraded: '刷新失败，正在使用缓存',
   unavailable: '暂时无法验签',
 };
-const steps = {
+
+const PROBE_STEPS = {
   config: '配置格式',
   discovery: '授权服务器发现',
   jwks: '获取公钥集',
   keys: '签名公钥',
 };
-const outcomes = { passed: '通过', failed: '失败', skipped: '跳过' };
+
+const PROBE_OUTCOMES = {
+  passed: '通过',
+  failed: '失败',
+  skipped: '跳过',
+};
+
+const COPY_FEEDBACK_MS = 2000;
+
+function normalizeOAuthDraft(config: OAuthConfig): OAuthConfig {
+  const issuer = config.issuer?.trim();
+  const jwksUrl = config.jwks_url?.trim();
+  const allowedSubjects = config.allowed_subjects?.map((item) => item.trim()).filter(Boolean);
+  const requiredScopes = config.required_scopes?.map((item) => item.trim()).filter(Boolean);
+  return omitUndefined({
+    enabled: Boolean(config.enabled),
+    issuer: issuer || undefined,
+    jwks_url: jwksUrl || undefined,
+    allowed_subjects: allowedSubjects && allowedSubjects.length > 0 ? allowedSubjects : undefined,
+    required_scopes: requiredScopes && requiredScopes.length > 0 ? requiredScopes : undefined,
+  });
+}
+
+function getConfirmDescription(action: 'save' | 'reset', enabled: boolean): string {
+  if (action === 'reset') {
+    return '将清除 Web 覆盖，恢复服务启动时读取的配置。';
+  }
+  return enabled ? '将立即使用以上配置验证新的 MCP 请求。' : '将关闭 OAuth，仅接受静态令牌。';
+}
 
 /** 管理常驻 MCP 服务的访问策略，独立展示当前状态和待提交的草稿。 */
 export function OAuthSettingsSection() {
-  const query = useQuery(oauthQuery());
-  const [copy, setCopy] = useState('复制地址');
-  if (!query.data)
-    return <Card>{query.error ? getErrorMessage(query.error) : '正在读取鉴权配置…'}</Card>;
+  const query = useQuery(oauthQueryOptions());
+  const [copyLabel, setCopyLabel] = useState('复制地址');
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  if (!query.data) {
+    if (query.error) {
+      return (
+        <ErrorNotice message={getErrorMessage(query.error, '读取鉴权配置失败')} variant="card" />
+      );
+    }
+    return <Card className="text-sm text-ink-muted">正在读取鉴权配置…</Card>;
+  }
+
   const { status, public_url, source, config, static_token_enabled } = query.data;
-  const url = public_url ? URL.parse(public_url) : null;
+  const parsedUrl = public_url ? URL.parse(public_url) : null;
+
   async function copyAddress() {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
     try {
       await navigator.clipboard.writeText(public_url);
-      setCopy('已复制');
+      setCopyLabel('已复制');
     } catch {
-      setCopy('请手动复制');
+      setCopyLabel('请手动复制');
     }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyLabel('复制地址');
+      copyTimerRef.current = null;
+    }, COPY_FEEDBACK_MS);
   }
+
   return (
     <div className="space-y-5 text-sm">
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-serif text-xl font-semibold text-pine">MCP OAuth 鉴权</h2>
-          <Button size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+          <Button
+            type="button"
+            size="sm"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
             刷新状态
           </Button>
         </div>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 break-all text-ink-muted [&_dd]:text-ink">
           <dt>当前状态</dt>
           <dd>
-            <strong>{states[status.state]}</strong>
+            <strong>{OAUTH_STATES[status.state]}</strong>
             {static_token_enabled ? ' · 静态令牌可用' : ''}
           </dd>
           <dt>配置来源</dt>
@@ -58,28 +127,28 @@ export function OAuthSettingsSection() {
           <dt>MCP 地址</dt>
           <dd>
             {public_url || '请先在服务端设置公开地址并重启'}
-            {public_url && (
-              <Button size="sm" variant="ghost" onClick={() => void copyAddress()}>
-                {copy}
+            {public_url ? (
+              <Button type="button" size="sm" variant="ghost" onClick={() => void copyAddress()}>
+                {copyLabel}
               </Button>
-            )}
+            ) : null}
           </dd>
-          {config.enabled && (
+          {config.enabled ? (
             <>
               <dt>授权服务器</dt>
               <dd>{config.issuer}</dd>
               <dt>签名公钥</dt>
               <dd>
                 {status.key_count} 个{' '}
-                {status.last_refresh_at && ' · ' + formatDateTime(status.last_refresh_at) + ' 刷新'}
+                {status.last_refresh_at ? ` · ${formatDateTime(status.last_refresh_at)} 刷新` : ''}
               </dd>
-              {status.resolved_jwks_url && (
+              {status.resolved_jwks_url ? (
                 <>
                   <dt>公钥地址</dt>
                   <dd>{status.resolved_jwks_url}</dd>
                 </>
-              )}
-              {url && status.state !== 'unavailable' && (
+              ) : null}
+              {parsedUrl && status.state !== 'unavailable' ? (
                 <>
                   <dt>服务发现</dt>
                   <dd>
@@ -88,56 +157,75 @@ export function OAuthSettingsSection() {
                       target="_blank"
                       rel="noreferrer"
                       href={
-                        url.origin +
+                        parsedUrl.origin +
                         '/.well-known/oauth-protected-resource' +
-                        url.pathname.replace(/\/$/, '')
+                        parsedUrl.pathname.replace(/\/$/, '')
                       }
                     >
                       查看 MCP 发现文档 ↗
                     </a>
                   </dd>
                 </>
-              )}
+              ) : null}
             </>
-          )}
+          ) : null}
         </dl>
-        {query.error && <p role="alert">{getErrorMessage(query.error)}</p>}
+        {query.error ? (
+          <ErrorNotice
+            message={getErrorMessage(query.error, '刷新鉴权状态失败')}
+            variant="inline"
+          />
+        ) : null}
       </Card>
-      <Editor current={query.data} />
+      <OAuthConfigEditor current={query.data} />
     </div>
   );
 }
 
-function Editor({ current }: { current: Snapshot }) {
-  const [draft, setDraft] = useState<Snapshot>();
+function OAuthConfigEditor({ current }: { current: OAuthSnapshot }) {
+  const [draft, setDraft] = useState<OAuthSnapshot>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [action, setAction] = useState<'save' | 'reset'>();
-  const probe = useProbe();
-  const apply = useApplyOAuth();
+  const probeMutation = useProbeOAuthMutation();
+  const applyOAuth = useApplyOAuth();
+
   const base = draft ?? current;
-  const cfg = base.config;
-  const busy = saving || probe.isPending;
+  const config = base.config;
+  const busy = saving || probeMutation.isPending;
   const conflict = base.revision !== current.revision;
-  function edit(change?: OAuthConfig) {
-    setDraft(change ? { ...base, config: { ...cfg, ...change } } : undefined);
-    probe.reset();
+
+  function updateDraft(change: Partial<OAuthConfig>) {
+    setDraft({ ...base, config: { ...config, ...change } });
+    probeMutation.reset();
     setMessage('');
     setError('');
     setAction(undefined);
   }
-  async function submit(event: FormEvent<HTMLFormElement>) {
+
+  function resetDraft() {
+    setDraft(undefined);
+    probeMutation.reset();
+    setMessage('');
+    setError('');
+    setAction(undefined);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!action || busy || conflict) return;
+    if (!action || busy || conflict) {
+      return;
+    }
     const form = event.currentTarget;
     const token = String(new FormData(form).get('token') ?? '');
     form.reset();
     setSaving(true);
     setError('');
     try {
-      await apply(base.revision, token, action === 'save' ? cfg : undefined);
-      edit();
+      const nextConfig = action === 'save' ? normalizeOAuthDraft(config) : undefined;
+      await applyOAuth(base.revision, token, nextConfig);
+      resetDraft();
       setMessage(action === 'save' ? '配置已保存并生效' : '已恢复启动时的配置');
     } catch (e) {
       setError(getErrorMessage(e));
@@ -145,6 +233,7 @@ function Editor({ current }: { current: Snapshot }) {
       setSaving(false);
     }
   }
+
   return (
     <Card className="space-y-5">
       <fieldset disabled={busy} className="min-w-0 space-y-5">
@@ -157,56 +246,58 @@ function Editor({ current }: { current: Snapshot }) {
           </div>
           <Switch
             aria-label="启用 MCP OAuth"
-            checked={Boolean(cfg.enabled)}
+            checked={Boolean(config.enabled)}
             disabled={busy}
-            onCheckedChange={(enabled) => edit({ enabled })}
+            onCheckedChange={(enabled) => updateDraft({ enabled })}
           />
         </div>
         <label className="block space-y-2">
           <span>授权服务器（Issuer）</span>
           <Input
-            value={cfg.issuer ?? ''}
+            value={config.issuer ?? ''}
             placeholder="https://auth.example.com"
-            onChange={(e) => edit({ issuer: e.target.value.trim() })}
+            onChange={(e) => updateDraft({ issuer: e.target.value })}
           />
         </label>
         <label className="block space-y-2">
           <span>公钥地址（JWKS，可选）</span>
           <Input
-            value={cfg.jwks_url ?? ''}
+            value={config.jwks_url ?? ''}
             placeholder="留空自动发现"
-            onChange={(e) => edit({ jwks_url: e.target.value.trim() })}
+            onChange={(e) => updateDraft({ jwks_url: e.target.value })}
           />
         </label>
         <ListField
           title="允许访问的用户（Subject）"
           hint="填写令牌中的 sub，启用时至少保留一个用户。"
-          items={cfg.allowed_subjects ?? []}
-          change={(allowed_subjects) => edit({ allowed_subjects })}
+          items={config.allowed_subjects ?? []}
+          onChange={(allowed_subjects) => updateDraft({ allowed_subjects })}
         />
         <ListField
           title="必需权限（Scopes）"
           hint="令牌须包含全部所列权限。留空则不限制权限范围。"
-          items={cfg.required_scopes ?? []}
-          change={(required_scopes) => edit({ required_scopes })}
+          items={config.required_scopes ?? []}
+          onChange={(required_scopes) => updateDraft({ required_scopes })}
         />
         <div className="flex flex-wrap gap-2 border-t border-line pt-4">
           <Button
+            type="button"
             variant="secondary"
             onClick={() => {
               setAction(undefined);
               setMessage('');
               setError('');
               setDraft(base);
-              probe.mutate(cfg);
+              probeMutation.mutate(normalizeOAuthDraft(config));
             }}
           >
-            {probe.isPending ? '正在测试…' : '测试连接'}
+            {probeMutation.isPending ? '正在测试…' : '测试连接'}
           </Button>
-          <Button variant="ghost" onClick={() => edit()}>
+          <Button type="button" variant="ghost" onClick={resetDraft}>
             取消修改
           </Button>
           <Button
+            type="button"
             className="ml-auto"
             variant="primary"
             disabled={conflict}
@@ -220,8 +311,9 @@ function Editor({ current }: { current: Snapshot }) {
             保存并应用
           </Button>
         </div>
-        {current.source === 'web' && (
+        {current.source === 'web' ? (
           <Button
+            type="button"
             size="sm"
             variant="ghost"
             disabled={conflict}
@@ -234,44 +326,43 @@ function Editor({ current }: { current: Snapshot }) {
           >
             恢复使用配置文件
           </Button>
-        )}
+        ) : null}
       </fieldset>
-      {probe.data && (
+      {probeMutation.data ? (
         <InsetPanel role="status" className="space-y-2">
-          <p className={probe.data.ok ? 'font-semibold text-pine' : 'font-semibold text-rust'}>
-            {probe.data.ok ? '草稿连接测试通过' : '草稿连接测试失败'} · {probe.data.duration_ms} ms
+          <p
+            className={
+              probeMutation.data.ok ? 'font-semibold text-pine' : 'font-semibold text-rust'
+            }
+          >
+            {probeMutation.data.ok ? '草稿连接测试通过' : '草稿连接测试失败'} ·{' '}
+            {probeMutation.data.duration_ms} ms
           </p>
-          {probe.data.checks.map((check) => (
+          {probeMutation.data.checks.map((check) => (
             <div key={check.name} className="grid grid-cols-[1fr_auto] gap-1">
               <span>
-                {steps[check.name]} · {outcomes[check.status]}
+                {PROBE_STEPS[check.name]} · {PROBE_OUTCOMES[check.status]}
               </span>
               <span>{check.duration_ms} ms</span>
-              {check.message && (
+              {check.message ? (
                 <p className="col-span-2 text-xs text-ink-muted">{check.message}</p>
-              )}
+              ) : null}
             </div>
           ))}
-          {probe.data.ok && (
+          {probeMutation.data.ok ? (
             <p className="break-all">
-              {probe.data.key_count} 个公钥 · {probe.data.resolved_jwks_url}
+              {probeMutation.data.key_count} 个公钥 · {probeMutation.data.resolved_jwks_url}
             </p>
-          )}
+          ) : null}
           <p className="text-xs text-ink-muted">
             此测试只检查授权服务器和公钥，不验证实际令牌或公网反向代理。
           </p>
         </InsetPanel>
-      )}
-      {action && !conflict && (
-        <form onSubmit={submit}>
+      ) : null}
+      {action && !conflict ? (
+        <form onSubmit={handleSubmit}>
           <InsetPanel className="space-y-3">
-            <p>
-              {action === 'reset'
-                ? '将清除 Web 覆盖，恢复服务启动时读取的配置。'
-                : cfg.enabled
-                  ? '将立即使用以上配置验证新的 MCP 请求。'
-                  : '将关闭 OAuth，仅接受静态令牌。'}
-            </p>
+            <p>{getConfirmDescription(action, Boolean(config.enabled))}</p>
             <Input
               name="token"
               aria-label="管理员访问密钥"
@@ -291,18 +382,18 @@ function Editor({ current }: { current: Snapshot }) {
             </div>
           </InsetPanel>
         </form>
-      )}
-      {conflict && <p role="alert">配置已更新，请取消修改后重新编辑。</p>}
-      {(error || probe.error) && (
-        <p className="text-rust" role="alert">
-          {error || getErrorMessage(probe.error)}
-        </p>
-      )}
-      {message && (
+      ) : null}
+      {conflict ? (
+        <ErrorNotice message="配置已更新，请取消修改后重新编辑。" variant="inline" />
+      ) : null}
+      {error || probeMutation.error ? (
+        <ErrorNotice message={error || getErrorMessage(probeMutation.error)} variant="inline" />
+      ) : null}
+      {message ? (
         <p className="text-pine" role="status">
           {message}
         </p>
-      )}
+      ) : null}
     </Card>
   );
 }
@@ -311,12 +402,12 @@ function ListField({
   title,
   hint,
   items,
-  change,
+  onChange,
 }: {
   title: string;
   hint: string;
   items: string[];
-  change: (items: string[]) => void;
+  onChange: (items: string[]) => void;
 }) {
   return (
     <fieldset className="min-w-0 space-y-2">
@@ -325,16 +416,20 @@ function ListField({
       {items.map((item, index) => (
         <div className="flex gap-2" key={index}>
           <Input
-            aria-label={title + ' ' + (index + 1)}
+            aria-label={`${title} ${index + 1}`}
             value={item}
-            onChange={(e) => change(items.map((v, i) => (i === index ? e.target.value.trim() : v)))}
+            onChange={(e) => onChange(items.map((v, i) => (i === index ? e.target.value : v)))}
           />
-          <Button variant="ghost" onClick={() => change(items.filter((_, i) => i !== index))}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => onChange(items.filter((_, i) => i !== index))}
+          >
             移除
           </Button>
         </div>
       ))}
-      <Button size="sm" onClick={() => change([...items, ''])}>
+      <Button type="button" size="sm" onClick={() => onChange([...items, ''])}>
         添加{title.split('（')[0]}
       </Button>
     </fieldset>

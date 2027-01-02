@@ -1,10 +1,17 @@
 import { queryOptions } from '@tanstack/react-query';
 import { apiClient, unwrapApi } from '@/api/client';
 
+/** 全局快捷搜索的统一查询键。 */
+export const searchQueryKeys = {
+  all: ['search'] as const,
+  concepts: (query: string) => ['search', 'concepts', query] as const,
+  context: (query: string) => ['search', 'context', query] as const,
+};
+
 /** 空关键词时展示概念目录，输入后按词检索。 */
-export function searchConceptsOptions(query: string) {
+export function searchConceptsQueryOptions(query: string) {
   return queryOptions({
-    queryKey: ['search', 'concepts', query],
+    queryKey: searchQueryKeys.concepts(query),
     queryFn: async ({ signal }) => {
       const res = await apiClient.GET('/api/v1/concepts', {
         signal,
@@ -18,10 +25,10 @@ export function searchConceptsOptions(query: string) {
   });
 }
 
-/** 检索与关键词相关的会话。 */
-export function searchContextOptions(query: string) {
+/** 检索与关键词相关的学习记录。 */
+export function searchContextQueryOptions(query: string) {
   return queryOptions({
-    queryKey: ['search', 'context', query],
+    queryKey: searchQueryKeys.context(query),
     queryFn: async ({ signal }) => {
       const res = await apiClient.GET('/api/v1/context', {
         signal,

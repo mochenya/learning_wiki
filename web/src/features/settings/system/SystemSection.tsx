@@ -1,15 +1,23 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-
+import { useEffect, useRef, useState } from 'react';
 import { getErrorMessage } from '@/api/problem';
 import { Button } from '@/components/ui/button';
 import { Card, InsetPanel } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { ErrorNotice } from '@/components/ui/feedback';
 import { Switch } from '@/components/ui/switch';
 import { formatDateTime } from '@/lib/format';
-import { infoOptions, busy, restart, statusOptions, useAutoCheck, useUpdate } from './queries';
+import {
+  isUpdateBusy,
+  restartService,
+  systemInfoQueryOptions,
+  updateStatusQueryOptions,
+  useAutoCheck,
+  useCheckUpdateMutation,
+  useInstallUpdateMutation,
+} from './queries';
 
-const titles = {
+const UPDATE_PHASE_TITLES = {
   idle: '尚未检查更新',
   checking: '正在检查更新…',
   available: '发现新版本',
@@ -21,98 +29,166 @@ const titles = {
   restart_pending: '更新已安装，重启后生效',
   failed: '更新未完成',
 };
-const repo = 'https://github.com/mochenya/learning_wiki';
+
+const REPO_URL = 'https://github.com/mochenya/learning_wiki';
+const COPY_FEEDBACK_MS = 2000;
+
+function getBuildTypeLabel(development: boolean, version: string): string {
+  if (development) {
+    return '开发版';
+  }
+  return version.includes('-rc.') ? '候选版' : '正式版';
+}
 
 /** 展示提供当前页面的 Web 服务信息，远程数据源不受更新影响。 */
 export function SystemSection({ remote }: { remote: boolean }) {
-  const info = useQuery(infoOptions);
-  const status = useQuery(statusOptions);
-  const update = useUpdate();
-  const reboot = useMutation({ mutationFn: restart });
-  const auto = useAutoCheck(true);
-  const [target, setTarget] = useState('');
-  const [feedback, setFeedback] = useState('');
-  const b = info.data,
-    s = status.data;
-  if (info.error || status.error)
-    return <Card role="alert">{getErrorMessage(info.error ?? status.error)}</Card>;
-  if (!b || !s) return <Card>正在读取版本信息…</Card>;
-  const rows = [
-    ['运行版本', b.version],
-    ['构建类型', s.development ? '开发版' : b.version.includes('-rc.') ? '候选版' : '正式版'],
-    ['Git 提交', b.commit],
-    ['构建时间', b.build_time ? formatDateTime(b.build_time) : '未知'],
-    ['Go 版本', b.go_version],
-    ['运行平台', b.os + ' / ' + b.arch],
+  const infoQuery = useQuery(systemInfoQueryOptions());
+  const statusQuery = useQuery(updateStatusQueryOptions());
+  const checkUpdateMutation = useCheckUpdateMutation();
+  const installUpdateMutation = useInstallUpdateMutation();
+  const restartMutation = useMutation({ mutationFn: restartService });
+  const autoCheck = useAutoCheck(true);
+
+  const [targetVersion, setTargetVersion] = useState('');
+  const [autoCheckError, setAutoCheckError] = useState('');
+  const [copyFeedback, setCopyFeedback] = useState('');
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  if (infoQuery.error || statusQuery.error) {
+    return (
+      <ErrorNotice
+        message={getErrorMessage(infoQuery.error ?? statusQuery.error, '读取版本信息失败')}
+        variant="card"
+      />
+    );
+  }
+
+  const buildInfo = infoQuery.data;
+  const updateStatus = statusQuery.data;
+  if (!buildInfo || !updateStatus) {
+    return <Card className="text-sm text-ink-muted">正在读取版本信息…</Card>;
+  }
+
+  const rows: readonly [string, string][] = [
+    ['运行版本', buildInfo.version],
+    ['构建类型', getBuildTypeLabel(updateStatus.development, buildInfo.version)],
+    ['Git 提交', buildInfo.commit],
+    ['构建时间', buildInfo.build_time ? formatDateTime(buildInfo.build_time) : '未知'],
+    ['Go 版本', buildInfo.go_version],
+    ['运行平台', `${buildInfo.os} / ${buildInfo.arch}`],
   ];
-  const error = update.error ?? reboot.error;
-  const latest = s.latest_version;
+
+  const actionError =
+    checkUpdateMutation.error ?? installUpdateMutation.error ?? restartMutation.error;
+  const updateErrorMessage = actionError ? getErrorMessage(actionError) : updateStatus.error;
+  const latestVersion = updateStatus.latest_version;
+  const installedVersion = updateStatus.installed_version;
+
+  async function copyBuildInfo() {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    try {
+      await navigator.clipboard.writeText(
+        rows.map(([label, value]) => `${label} ${value}`).join('\n'),
+      );
+      setCopyFeedback('已复制版本信息');
+    } catch {
+      setCopyFeedback('无法访问剪贴板，请手动复制');
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyFeedback('');
+      copyTimerRef.current = null;
+    }, COPY_FEEDBACK_MS);
+  }
+
   return (
     <div className="space-y-4 text-sm text-ink">
       <Card className="space-y-4">
         <h2 className="font-serif text-xl font-semibold text-pine">关于与更新</h2>
-        <p className="break-all">Learning Wiki · {b.version}</p>
-        {remote && (
+        <p className="break-all">Learning Wiki · {buildInfo.version}</p>
+        {remote ? (
           <p className="text-ink-muted">更新只影响本机 Web 程序，远程 MCP 服务需单独更新。</p>
-        )}
+        ) : null}
         <InsetPanel className="space-y-2" aria-live="polite">
           <strong className="text-pine">
-            {reboot.isPending ? '正在重启，恢复后将自动刷新…' : titles[s.phase]}
+            {restartMutation.isPending
+              ? '正在重启，恢复后将自动刷新…'
+              : UPDATE_PHASE_TITLES[updateStatus.phase]}
           </strong>
-          {latest && <p>最新稳定版 {latest}</p>}
-          {s.phase === 'downloading' && (
+          {latestVersion ? <p>最新稳定版 {latestVersion}</p> : null}
+          {updateStatus.phase === 'downloading' ? (
             <progress
               aria-label="下载进度"
               className="w-full accent-pine"
-              {...(s.total_bytes && s.total_bytes > 0
-                ? { value: s.downloaded_bytes ?? 0, max: s.total_bytes }
+              {...(updateStatus.total_bytes && updateStatus.total_bytes > 0
+                ? { value: updateStatus.downloaded_bytes ?? 0, max: updateStatus.total_bytes }
                 : {})}
             />
-          )}
-          {s.checked_at && (
-            <p className="text-xs text-ink-muted">上次检查 {formatDateTime(s.checked_at)}</p>
-          )}
-          {s.disabled_reason && <p>{s.disabled_reason}</p>}
-          {s.restart_required && (
+          ) : null}
+          {updateStatus.checked_at ? (
+            <p className="text-xs text-ink-muted">
+              上次检查 {formatDateTime(updateStatus.checked_at)}
+            </p>
+          ) : null}
+          {updateStatus.disabled_reason ? <p>{updateStatus.disabled_reason}</p> : null}
+          {updateStatus.restart_required ? (
             <p>
-              已安装 {s.installed_version}。
-              {s.can_restart
+              已安装 {installedVersion}。
+              {updateStatus.can_restart
                 ? '重启会短暂中断访问，也可以稍后手动重启。'
                 : '请通过原服务管理方式重启。'}
               其他运行中的 MCP 进程也需单独重启。
             </p>
-          )}
-          {(error || s.error) && (
-            <p role="alert" className="text-rust">
-              {error ? getErrorMessage(error) : s.error}
-            </p>
-          )}
+          ) : null}
+          {updateErrorMessage ? (
+            <ErrorNotice message={updateErrorMessage} variant="inline" />
+          ) : null}
           <div className="flex flex-wrap gap-2 pt-1">
-            {!s.restart_required && (
+            {!updateStatus.restart_required ? (
               <Button
-                disabled={busy(s.phase) || update.isPending}
-                onClick={() => update.mutate(undefined)}
+                type="button"
+                disabled={
+                  isUpdateBusy(updateStatus.phase) ||
+                  checkUpdateMutation.isPending ||
+                  installUpdateMutation.isPending
+                }
+                onClick={() => checkUpdateMutation.mutate()}
               >
                 检查更新
               </Button>
-            )}
-            {s.can_update && latest && (
-              <Button variant="primary" onClick={() => setTarget(latest)}>
+            ) : null}
+            {updateStatus.can_update && latestVersion ? (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => setTargetVersion(latestVersion)}
+              >
                 立即更新
               </Button>
-            )}
-            {s.can_restart && s.installed_version && (
+            ) : null}
+            {updateStatus.can_restart && installedVersion ? (
               <Button
+                type="button"
                 variant="primary"
-                disabled={reboot.isPending}
-                onClick={() => reboot.mutate(s.installed_version!)}
+                disabled={restartMutation.isPending}
+                onClick={() => restartMutation.mutate(installedVersion)}
               >
                 立即重启
               </Button>
-            )}
+            ) : null}
             <Button asChild variant="ghost">
               <a
-                href={repo + '/releases' + (latest ? '/tag/v' + latest : '')}
+                href={`${REPO_URL}/releases${latestVersion ? `/tag/v${latestVersion}` : ''}`}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -129,31 +205,24 @@ export function SystemSection({ remote }: { remote: boolean }) {
             </span>
           </span>
           <Switch
-            checked={auto.enabled}
-            onCheckedChange={(v) => {
+            checked={autoCheck.enabled}
+            onCheckedChange={(checked) => {
+              setAutoCheckError('');
               try {
-                auto.set(v);
+                autoCheck.set(checked);
               } catch {
-                setFeedback('浏览器无法保存偏好');
+                setAutoCheckError('浏览器无法保存偏好');
               }
             }}
           />
         </label>
+        {autoCheckError ? <ErrorNotice message={autoCheckError} variant="inline" /> : null}
       </Card>
+
       <Card className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-medium">构建信息</h3>
-          <Button
-            size="sm"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(rows.map((r) => r.join(' ')).join('\n'));
-                setFeedback('已复制版本信息');
-              } catch {
-                setFeedback('无法访问剪贴板，请手动复制');
-              }
-            }}
-          >
+          <Button type="button" size="sm" onClick={() => void copyBuildInfo()}>
             复制版本信息
           </Button>
         </div>
@@ -165,30 +234,43 @@ export function SystemSection({ remote }: { remote: boolean }) {
             </div>
           ))}
         </dl>
-        <p role="status">{feedback}</p>
-        <a href={repo} target="_blank" rel="noreferrer" className="text-pine underline">
+        {copyFeedback ? (
+          <p role="status" className="text-xs text-ink-muted">
+            {copyFeedback}
+          </p>
+        ) : null}
+        <a href={REPO_URL} target="_blank" rel="noreferrer" className="text-pine underline">
           GitHub 仓库 ↗
         </a>
       </Card>
+
       <Dialog
-        open={!!target}
+        open={Boolean(targetVersion)}
         onOpenChange={(open) => {
-          if (!open) setTarget('');
+          if (!open) {
+            setTargetVersion('');
+          }
         }}
       >
         <DialogContent>
-          <DialogTitle>安装 Learning Wiki {target}？</DialogTitle>
+          <DialogTitle>安装 Learning Wiki {targetVersion}？</DialogTitle>
           <DialogDescription>
             将替换当前服务所在的程序文件。请先查看更新日志，确认已按要求备份数据库和配置。安装后可自行选择重启时间。
           </DialogDescription>
           <div className="mt-5 flex justify-end gap-2">
-            <Button onClick={() => setTarget('')}>取消</Button>
+            <Button type="button" onClick={() => setTargetVersion('')}>
+              取消
+            </Button>
             <Button
+              type="button"
               variant="primary"
-              disabled={update.isPending}
+              disabled={installUpdateMutation.isPending}
               onClick={() => {
-                update.mutate(target);
-                setTarget('');
+                if (!targetVersion) {
+                  return;
+                }
+                installUpdateMutation.mutate(targetVersion);
+                setTargetVersion('');
               }}
             >
               确认安装

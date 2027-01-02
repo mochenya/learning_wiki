@@ -6,6 +6,7 @@ import { getErrorMessage } from '@/api/problem';
 import loginPlateImg from '@/assets/login-plate.webp';
 import { BrandMark } from '@/components/brand/BrandMark';
 import { Button } from '@/components/ui/button';
+import { ErrorNotice } from '@/components/ui/feedback';
 import { Input } from '@/components/ui/input';
 import { metaQueryOptions, useLoginMutation } from './queries';
 
@@ -29,7 +30,7 @@ export function LoginPage() {
     }
   }, [meta?.authenticated, navigate]);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedToken = token.trim();
     if (!trimmedToken) {
@@ -38,12 +39,11 @@ export function LoginPage() {
     const payload = deviceName.trim()
       ? { token: trimmedToken, device_name: deviceName.trim() }
       : { token: trimmedToken };
-    try {
-      await loginMutation.mutateAsync(payload);
-      await navigate({ to: '/', replace: true });
-    } catch {
-      // 错误状态由 loginMutation.error 展示
-    }
+    loginMutation.mutate(payload, {
+      onSuccess: () => {
+        void navigate({ to: '/', replace: true });
+      },
+    });
   };
 
   const siteTitle = meta?.site_title?.trim() || 'Learning Wiki';
@@ -51,7 +51,6 @@ export function LoginPage() {
 
   return (
     <div className="grid min-h-full w-full grid-cols-1 bg-paper lg:grid-cols-[minmax(0,1.9fr)_minmax(390px,460px)]">
-      {/* 区域一：左侧大幅艺术插画画布 */}
       <section
         aria-label="封面插画"
         className="bg-archival-dots relative flex min-h-[380px] items-center justify-center overflow-hidden p-4 sm:p-6 lg:min-h-full lg:p-8"
@@ -95,7 +94,6 @@ export function LoginPage() {
         </div>
       </section>
 
-      {/* 区域二：右侧完整统一的登录与访问控制栏 */}
       <aside className="flex flex-col justify-between border-t border-line bg-surface px-8 py-10 sm:px-12 lg:border-l lg:border-t-0 lg:px-12 lg:py-12">
         <div className="flex flex-1 flex-col justify-center gap-8">
           <div className="space-y-3.5">
@@ -157,12 +155,10 @@ export function LoginPage() {
                   </details>
 
                   {loginMutation.error ? (
-                    <div
-                      role="alert"
-                      className="rounded-xl border border-rust/30 bg-rust-tint px-3.5 py-2.5 text-xs leading-relaxed text-rust"
-                    >
-                      {getErrorMessage(loginMutation.error, '登录失败，请检查访问密钥')}
-                    </div>
+                    <ErrorNotice
+                      variant="inline"
+                      message={getErrorMessage(loginMutation.error, '登录失败，请检查访问密钥')}
+                    />
                   ) : null}
 
                   <Button
