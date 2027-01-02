@@ -96,16 +96,14 @@ func getContext(ctx context.Context, tx *sqlite.Tx, q QueryInput, terms []string
 		return ContextResult{}, err
 	}
 	sortTimeline(sessions)
-	return recall(ctx, tx, q, terms, g, matches, sessions)
-}
 
-func recall(ctx context.Context, tx *sqlite.Tx, q QueryInput, terms []string, g domain.Graph, matches []ConceptSummary, list []domain.Session) (ContextResult, error) {
 	if q.Limit == 0 {
 		q.Limit = 3
 	}
-	rows := summaries(list, terms)
+	rows := summaries(sessions, terms)
 	slices.SortStableFunc(rows, func(a, b SessionSummary) int { return cmp.Compare(b.score, a.score) })
 	rows = rows[:min(q.Limit, len(rows))]
+
 	refs := []SessionRef{}
 	if q.Source.SessionID != "" || q.Source.URL != "" {
 		same, err := tx.Sessions(ctx, nil, nil, q.Source)
@@ -117,6 +115,7 @@ func recall(ctx context.Context, tx *sqlite.Tx, q QueryInput, terms []string, g 
 			refs = append(refs, SessionRef{s.ID, s.Title})
 		}
 	}
+
 	catalog := []ConceptSummary{}
 	used := map[string]bool{}
 	var include func(string)
@@ -132,7 +131,7 @@ func recall(ctx context.Context, tx *sqlite.Tx, q QueryInput, terms []string, g 
 		}
 	}
 	for _, r := range rows {
-		for _, s := range list {
+		for _, s := range sessions {
 			if s.ID == r.ID {
 				for _, link := range s.Links {
 					include(link.ID)

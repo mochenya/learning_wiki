@@ -7,6 +7,11 @@ import (
 	"slices"
 )
 
+const (
+	visitVisiting = 1
+	visitDone     = 2
+)
+
 func unique(values []string) []string {
 	result := []string{}
 	for _, v := range values {
@@ -54,6 +59,7 @@ func (g Graph) Merge(patches []Concept, declarations bool) (Graph, error) {
 		}
 		if p.Aliases != nil {
 			a := unique(p.Aliases)
+			// 集合未变时保留原有顺序，避免外层 reflect.DeepEqual 因仅调整顺序而误判更新、刷新 updated_at 或触发声明冲突。
 			if !sameSet(c.Aliases, a) {
 				c.Aliases = a
 			}
@@ -62,6 +68,7 @@ func (g Graph) Merge(patches []Concept, declarations bool) (Graph, error) {
 			if len(unique(p.Parents)) != len(p.Parents) {
 				return nil, Invalid(path+".parent_ids", "重复父级")
 			}
+			// 父级按集合语义比对，集合未变时保留原有顺序，避免外层 reflect.DeepEqual 因仅调整顺序而误判更新、刷新 updated_at 或触发声明冲突。
 			if !sameSet(c.Parents, p.Parents) {
 				c.Parents = p.Parents
 			}
@@ -81,23 +88,23 @@ func (g Graph) Merge(patches []Concept, declarations bool) (Graph, error) {
 	state := map[string]int{}
 	var visit func(string, string) error
 	visit = func(id, path string) error {
-		if state[id] == 1 {
+		if state[id] == visitVisiting {
 			return &Problem{"CONCEPT_CYCLE", path, "概念层级形成环路", "移除指向自身或后代的父级。"}
 		}
-		if state[id] == 2 {
+		if state[id] == visitDone {
 			return nil
 		}
 		c, ok := next[id]
 		if !ok {
 			return Missing(path, id)
 		}
-		state[id] = 1
+		state[id] = visitVisiting
 		for _, parent := range c.Parents {
 			if err := visit(parent, path); err != nil {
 				return err
 			}
 		}
-		state[id] = 2
+		state[id] = visitDone
 		return nil
 	}
 	for i, p := range patches {

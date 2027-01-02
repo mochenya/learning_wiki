@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -106,7 +105,7 @@ func TestParseAndResolveOptions(t *testing.T) {
 	}
 }
 
-func TestSanitizeRequestIDAndSecretRedaction(t *testing.T) {
+func TestSanitizeRequestID(t *testing.T) {
 	valid := []string{"12345678", "req_abc-123.XYZ", strings.Repeat("a", 64)}
 	for _, in := range valid {
 		got, ok := SanitizeRequestID(" " + in + " ")
@@ -119,17 +118,6 @@ func TestSanitizeRequestIDAndSecretRedaction(t *testing.T) {
 		if got, ok := SanitizeRequestID(in); ok {
 			t.Fatalf("SanitizeRequestID(%q) = (%q, true), want invalid", in, got)
 		}
-	}
-
-	var buf bytes.Buffer
-	logger, _ := New(&buf, Options{Format: "json"})
-	s := Secret("lw_top_secret_value")
-	logger.Info("check secret", "token", s, "fmt", fmt.Sprint(s))
-	if strings.Contains(buf.String(), "lw_top_secret_value") {
-		t.Fatalf("secret leaked in log: %s", buf.String())
-	}
-	if !strings.Contains(buf.String(), "[REDACTED]") {
-		t.Fatalf("expected [REDACTED] in log: %s", buf.String())
 	}
 }
 

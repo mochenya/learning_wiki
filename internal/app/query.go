@@ -105,26 +105,45 @@ func read(ctx context.Context, tx *sqlite.Tx, name string, q QueryInput) (any, e
 	if len(terms) > 32 || ((name == "get_context" || q.Query != "") && len(terms) == 0) {
 		return nil, domain.Invalid("query", "请提供 1 至 32 个检索词")
 	}
-	var graph domain.Graph
-	if name == "get_context" || name == "get_concept" || name == "find_concepts" || q.Concept != "" || len(terms) > 0 {
-		var err error
-		if graph, err = tx.Graph(ctx); err != nil {
-			return nil, err
-		}
-	}
 	if q.Limit == 0 && name != "get_context" {
 		q.Limit = 20
 	}
 	switch name {
 	case "find_concepts":
+		graph, err := tx.Graph(ctx)
+		if err != nil {
+			return nil, err
+		}
 		return paginate(matchConcepts(graph, q, terms), q)
 	case "get_concept":
+		graph, err := tx.Graph(ctx)
+		if err != nil {
+			return nil, err
+		}
 		return conceptDetail(ctx, tx, graph, q.ID)
 	case "get_context":
+		graph, err := tx.Graph(ctx)
+		if err != nil {
+			return nil, err
+		}
 		return getContext(ctx, tx, q, terms, graph)
 	case "list_sessions":
+		var graph domain.Graph
+		if q.Concept != "" || len(terms) > 0 {
+			var err error
+			if graph, err = tx.Graph(ctx); err != nil {
+				return nil, err
+			}
+		}
 		return listSessions(ctx, tx, q, terms, graph)
 	case "list_doubts":
+		var graph domain.Graph
+		if q.Concept != "" {
+			var err error
+			if graph, err = tx.Graph(ctx); err != nil {
+				return nil, err
+			}
+		}
 		return listDoubts(ctx, tx, q, graph)
 	default:
 		return nil, domain.Invalid("tool", "未知查询")

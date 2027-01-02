@@ -1,7 +1,7 @@
 // Package domain 定义学习记录的合并和概念图约束。
 package domain
 
-import "fmt"
+import "strings"
 
 // Problem 携带可供调用方定位和修复的业务错误。
 type Problem struct {
@@ -11,9 +11,29 @@ type Problem struct {
 	Hint    string `json:"hint,omitempty" doc:"建议的修复方向或下一步操作"`
 }
 
-// Error 将字段和修复提示合并为终端可读的消息。
+// Error 将错误码、字段和修复提示合并为终端可读的消息。
 func (p *Problem) Error() string {
-	return fmt.Sprintf("%s %s: %s %s", p.Code, p.Field, p.Message, p.Hint)
+	var b strings.Builder
+	b.WriteString(p.Code)
+	if p.Field != "" {
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(p.Field)
+	}
+	if p.Message != "" {
+		if b.Len() > 0 {
+			b.WriteString(": ")
+		}
+		b.WriteString(p.Message)
+	}
+	if p.Hint != "" {
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(p.Hint)
+	}
+	return b.String()
 }
 
 // Invalid 标记请求字段不符合约束。

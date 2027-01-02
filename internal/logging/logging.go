@@ -1,4 +1,4 @@
-// Package logging 提供统一的 log/slog 构造、上下文 request_id 自动注入与脱敏辅助。
+// Package logging 提供统一的 log/slog 构造与上下文 request_id 自动注入。
 package logging
 
 import (
@@ -14,31 +14,21 @@ import (
 )
 
 const (
-	// EnvLevel 覆盖配置文件中的运行日志最低级别（debug、info、warn、error）。
+	// EnvLevel 覆盖配置中的日志最低级别（debug、info、warn、error）。
 	EnvLevel = "LEARNINGWIKI_LOG_LEVEL"
-	// EnvFormat 覆盖配置文件中的运行日志输出格式（json、text）。
+	// EnvFormat 覆盖配置中的日志输出格式（json、text）。
 	EnvFormat = "LEARNINGWIKI_LOG_FORMAT"
 )
 
 type requestIDKey struct{}
 
-// Options 控制根 Logger 的最低级别、输出格式和源码位置开关。
+// Options 控制根 Logger 的最低级别与输出格式。
 type Options struct {
-	Level     string
-	Format    string
-	AddSource bool
+	Level  string
+	Format string
 }
 
-// Secret 包装敏感字符串，避免在 fmt 或 slog 输出中意外泄露明文凭据。
-type Secret string
-
-// String 实现 fmt.Stringer，始终返回脱敏占位符。
-func (Secret) String() string { return "[REDACTED]" }
-
-// LogValue 实现 slog.LogValuer，确保结构化日志中始终输出脱敏占位符。
-func (Secret) LogValue() slog.Value { return slog.StringValue("[REDACTED]") }
-
-// ResolveOptions 合并配置文件与环境变量（环境变量优先）生成最终日志选项。
+// ResolveOptions 合并配置与环境变量（环境变量优先）。
 func ResolveOptions(cfgLevel, cfgFormat string) Options {
 	level := strings.TrimSpace(cfgLevel)
 	if env := strings.TrimSpace(os.Getenv(EnvLevel)); env != "" {
@@ -54,7 +44,7 @@ func ResolveOptions(cfgLevel, cfgFormat string) Options {
 	}
 }
 
-// ParseLevel 将配置字符串解析为 slog.Level；空值默认为 LevelInfo。
+// ParseLevel 解析日志级别，空值默认 LevelInfo。
 func ParseLevel(raw string) (slog.Level, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", "info":
@@ -70,7 +60,7 @@ func ParseLevel(raw string) (slog.Level, error) {
 	}
 }
 
-// NormalizeFormat 校验并规范化日志格式；空值默认为 json。
+// NormalizeFormat 校验并规范化日志格式，空值默认 json。
 func NormalizeFormat(raw string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", "json":
@@ -82,7 +72,7 @@ func NormalizeFormat(raw string) (string, error) {
 	}
 }
 
-// New 创建写入指定流（默认 stderr）且带上下文 request_id 自动注入的 *slog.Logger。
+// New 创建带上下文 request_id 注入的 *slog.Logger，w 为 nil 时写往 stderr。
 func New(w io.Writer, opts Options) (*slog.Logger, error) {
 	if w == nil {
 		w = os.Stderr
@@ -95,10 +85,7 @@ func New(w io.Writer, opts Options) (*slog.Logger, error) {
 	if err != nil {
 		return nil, err
 	}
-	hOpts := &slog.HandlerOptions{
-		Level:     level,
-		AddSource: opts.AddSource,
-	}
+	hOpts := &slog.HandlerOptions{Level: level}
 	var base slog.Handler
 	if format == "text" {
 		base = slog.NewTextHandler(w, hOpts)
@@ -108,18 +95,13 @@ func New(w io.Writer, opts Options) (*slog.Logger, error) {
 	return slog.New(ContextHandler{Handler: base}), nil
 }
 
-// DefaultStderr 创建默认写往 stderr、级别为 INFO 的 JSON Logger。
+// DefaultStderr 返回写往 stderr 的默认 INFO/JSON Logger。
 func DefaultStderr() *slog.Logger {
 	logger, _ := New(os.Stderr, Options{})
 	return logger
 }
 
-// Discard 返回静默丢弃所有日志的 Logger，适用于无需断言日志的单测。
-func Discard() *slog.Logger {
-	return slog.New(slog.DiscardHandler)
-}
-
-// EnsureContextHandler 确保 logger 已包装 ContextHandler，使 *Context 调用自动带出 request_id。
+// EnsureContextHandler 确保 logger 包装了 ContextHandler，nil 时回退到 DefaultStderr。
 func EnsureContextHandler(logger *slog.Logger) *slog.Logger {
 	if logger == nil {
 		return DefaultStderr()
@@ -130,7 +112,7 @@ func EnsureContextHandler(logger *slog.Logger) *slog.Logger {
 	return slog.New(ContextHandler{Handler: logger.Handler()})
 }
 
-// NewStdErrorLogger 将 slog.Logger 桥接为标准库 *log.Logger，用于接管 http.Server.ErrorLog。
+// NewStdErrorLogger 将 slog.Logger 桥接为 *log.Logger，用于接管 http.Server.ErrorLog。
 func NewStdErrorLogger(logger *slog.Logger) *log.Logger {
 	if logger == nil {
 		logger = DefaultStderr()
@@ -138,7 +120,7 @@ func NewStdErrorLogger(logger *slog.Logger) *log.Logger {
 	return slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
 }
 
-// WithRequestID 将请求关联 ID 写入上下文。
+// WithRequestID 将非空请求 ID 写入上下文。
 func WithRequestID(ctx context.Context, id string) context.Context {
 	if id == "" {
 		return ctx
@@ -146,7 +128,7 @@ func WithRequestID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, requestIDKey{}, id)
 }
 
-// RequestIDFromContext 从上下文读取请求关联 ID；不存在时返回空串。
+// RequestIDFromContext 读取上下文中的请求 ID，不存在时返回空串。
 func RequestIDFromContext(ctx context.Context) string {
 	if ctx == nil {
 		return ""
@@ -162,7 +144,7 @@ func NewRequestID() string {
 	return hex.EncodeToString(b[:])
 }
 
-// SanitizeRequestID 校验上游反代传入的 X-Request-Id，拒绝控制字符与异常长度以防日志注入。
+// SanitizeRequestID 校验上游反代传入的 X-Request-Id，拒绝非法字符与异常长度。
 func SanitizeRequestID(raw string) (string, bool) {
 	s := strings.TrimSpace(raw)
 	if len(s) < 8 || len(s) > 64 {
@@ -181,18 +163,13 @@ func SanitizeRequestID(raw string) (string, bool) {
 	return s, true
 }
 
-// ContextHandler 包装 slog.Handler，自动把 ctx 中的 request_id 注入到顶层日志属性。
+// ContextHandler 包装 slog.Handler，自动将 ctx 中的 request_id 注入顶层日志属性。
 type ContextHandler struct {
 	slog.Handler
 	inGroup bool
 }
 
-// Enabled 将级别判定透传给内层 Handler。
-func (h ContextHandler) Enabled(ctx context.Context, level slog.Level) bool {
-	return h.Handler.Enabled(ctx, level)
-}
-
-// Handle 在顶层记录中自动补充上下文里的 request_id（已显式存在时不重复追加）。
+// Handle 在顶层日志记录中补充 ctx 里的 request_id（已显式存在时不重复追加）。
 func (h ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 	if !h.inGroup {
 		if reqID := RequestIDFromContext(ctx); reqID != "" {
@@ -213,7 +190,7 @@ func (h ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 	return h.Handler.Handle(ctx, r)
 }
 
-// WithAttrs 派生带固定属性的 Handler，并保持 ContextHandler 包装不丢失。
+// WithAttrs 派生带固定属性的 Handler，并保持 ContextHandler 包装。
 func (h ContextHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	if len(attrs) == 0 {
 		return h
@@ -221,7 +198,7 @@ func (h ContextHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return ContextHandler{Handler: h.Handler.WithAttrs(attrs), inGroup: h.inGroup}
 }
 
-// WithGroup 派生分组 Handler，并标记分组状态以免污染分组内字段。
+// WithGroup 派生分组 Handler，分组内不再注入顶层 request_id。
 func (h ContextHandler) WithGroup(name string) slog.Handler {
 	if name == "" {
 		return h

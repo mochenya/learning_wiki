@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -104,6 +105,14 @@ func expandPaths(c *Config) error {
 	return nil
 }
 
+func trimStrings(values []string) []string {
+	cloned := slices.Clone(values)
+	for i := range cloned {
+		cloned[i] = strings.TrimSpace(cloned[i])
+	}
+	return cloned
+}
+
 func normalizeConfig(c *Config) {
 	c.Mode = strings.TrimSpace(c.Mode)
 	c.Storage.Path = strings.TrimSpace(c.Storage.Path)
@@ -111,20 +120,14 @@ func normalizeConfig(c *Config) {
 	c.Server.PublicURL = strings.TrimSpace(c.Server.PublicURL)
 	c.Server.Cert = strings.TrimSpace(c.Server.Cert)
 	c.Server.Key = strings.TrimSpace(c.Server.Key)
-	for i := range c.Server.TrustedProxies {
-		c.Server.TrustedProxies[i] = strings.TrimSpace(c.Server.TrustedProxies[i])
-	}
+	c.Server.TrustedProxies = trimStrings(c.Server.TrustedProxies)
 	c.Remote.URL = strings.TrimSpace(c.Remote.URL)
 	c.Auth.Env = strings.TrimSpace(c.Auth.Env)
 	c.Auth.File = strings.TrimSpace(c.Auth.File)
 	c.Auth.OAuth.Issuer = strings.TrimSpace(c.Auth.OAuth.Issuer)
 	c.Auth.OAuth.JWKSURL = strings.TrimSpace(c.Auth.OAuth.JWKSURL)
-	for i := range c.Auth.OAuth.AllowedSubjects {
-		c.Auth.OAuth.AllowedSubjects[i] = strings.TrimSpace(c.Auth.OAuth.AllowedSubjects[i])
-	}
-	for i := range c.Auth.OAuth.RequiredScopes {
-		c.Auth.OAuth.RequiredScopes[i] = strings.TrimSpace(c.Auth.OAuth.RequiredScopes[i])
-	}
+	c.Auth.OAuth.AllowedSubjects = trimStrings(c.Auth.OAuth.AllowedSubjects)
+	c.Auth.OAuth.RequiredScopes = trimStrings(c.Auth.OAuth.RequiredScopes)
 	c.Web.StatePath = strings.TrimSpace(c.Web.StatePath)
 	c.Log.Level = strings.ToLower(strings.TrimSpace(c.Log.Level))
 	c.Log.Format = strings.ToLower(strings.TrimSpace(c.Log.Format))
@@ -143,6 +146,7 @@ func Save(custom string, c Config) error {
 	if c.Server.Listen == "" {
 		c.Server.Listen = "127.0.0.1:8765"
 	}
+	// 在副本上展开路径后再校验，写回 TOML 时仍保留用户原始的 ~/ 路径。
 	check := c
 	if err := expandPaths(&check); err != nil {
 		return err

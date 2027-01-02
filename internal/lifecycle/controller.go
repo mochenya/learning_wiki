@@ -6,6 +6,7 @@ import (
 	"sync"
 )
 
+// Controller 协调常驻服务优雅关闭与可选的就地重启。
 type Controller struct {
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -13,10 +14,13 @@ type Controller struct {
 	Args   []string
 }
 
+// New 基于父上下文创建可取消的服务上下文与重启控制器。
 func New(parent context.Context) (context.Context, *Controller) {
 	ctx, cancel := context.WithCancel(parent)
 	return ctx, &Controller{cancel: cancel}
 }
+
+// Close 取消派生上下文以释放资源，不触发程序重启。
 func (c *Controller) Close() { c.cancel() }
 
 // Request 只通知服务关闭。HTTP Shutdown 会等待当前响应发送完毕。

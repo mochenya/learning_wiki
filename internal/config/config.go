@@ -1,4 +1,4 @@
-// Package config 解析本地配置。只有 HTTP 入口才按需读取凭据。
+// Package config 解析、校验并原子写回本地配置，并为 HTTP 服务和远程 CLI 按需读取凭据。
 package config
 
 // OAuthConfig 配置 MCP OAuth 2.1 资源服务器（RS）的验签与单人白名单。

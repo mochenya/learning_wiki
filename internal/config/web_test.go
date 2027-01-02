@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -230,4 +231,94 @@ enabled = true
 			})
 		}
 	})
+}
+
+func TestSaveDoesNotMutateCallerSlices(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+
+	proxies := []string{" 127.0.0.1 ", " ::1/128 "}
+	subjects := []string{" auth0|user-1 "}
+	scopes := []string{" wiki "}
+
+	var c Config
+	c.Mode = "local"
+	c.Storage.Path = filepath.Join(dir, "learningwiki.db")
+	c.Server.Listen = "127.0.0.1:8765"
+	c.Server.PublicURL = "https://wiki.example.com/mcp"
+	c.Server.TrustedProxies = proxies
+	c.Auth.OAuth.Enabled = true
+	c.Auth.OAuth.Issuer = "https://idp.example.com"
+	c.Auth.OAuth.AllowedSubjects = subjects
+	c.Auth.OAuth.RequiredScopes = scopes
+
+	if err := Save(cfgPath, c); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if !slices.Equal(proxies, []string{" 127.0.0.1 ", " ::1/128 "}) {
+		t.Fatalf("Save mutated caller TrustedProxies: %v", proxies)
+	}
+	if !slices.Equal(subjects, []string{" auth0|user-1 "}) {
+		t.Fatalf("Save mutated caller AllowedSubjects: %v", subjects)
+	}
+	if !slices.Equal(scopes, []string{" wiki "}) {
+		t.Fatalf("Save mutated caller RequiredScopes: %v", scopes)
+	}
+
+	got, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !slices.Equal(got.Server.TrustedProxies, []string{"127.0.0.1", "::1/128"}) {
+		t.Fatalf("loaded TrustedProxies = %v", got.Server.TrustedProxies)
+	}
+	if !slices.Equal(got.Auth.OAuth.AllowedSubjects, []string{"auth0|user-1"}) {
+		t.Fatalf("loaded AllowedSubjects = %v", got.Auth.OAuth.AllowedSubjects)
+	}
+	if !slices.Equal(got.Auth.OAuth.RequiredScopes, []string{"wiki"}) {
+		t.Fatalf("loaded RequiredScopes = %v", got.Auth.OAuth.RequiredScopes)
+	}
+}
+
+func TestCheckEndpointURLAndLoopback(t *testing.T) {
+	valid := []struct {
+		raw        string
+		allowQuery bool
+	}{
+		{"https://wiki.example.com/mcp", false},
+		{"http://localhost:8765/mcp", false},
+		{"http://127.0.0.1:8765/mcp", false},
+		{"http://[::1]:8765/mcp", false},
+		{"http://[::ffff:127.0.0.1]:8765/mcp", false},
+		{"https://idp.example.com/jwks.json?v=1", true},
+	}
+	for _, tc := range valid {
+		if err := CheckEndpointURL(tc.raw, tc.allowQuery); err != nil {
+			t.Fatalf("CheckEndpointURL(%q, %v) = %v, want nil", tc.raw, tc.allowQuery, err)
+		}
+	}
+
+	invalid := []struct {
+		raw        string
+		allowQuery bool
+	}{
+		{"", false},
+		{"http://wiki.example.com/mcp", false},
+		{"https://user:pass@wiki.example.com/mcp", false},
+		{"https://wiki.example.com/mcp#frag", false},
+		{"https://wiki.example.com/mcp?a=1", false},
+		{"ftp://wiki.example.com/mcp", false},
+	}
+	for _, tc := range invalid {
+		if err := CheckEndpointURL(tc.raw, tc.allowQuery); err == nil {
+			t.Fatalf("CheckEndpointURL(%q, %v) = nil, want error", tc.raw, tc.allowQuery)
+		}
+	}
+
+	if !IsLoopbackListen("127.0.0.1:8765") || !IsLoopbackListen("[::1]:8765") || !IsLoopbackListen("localhost:8765") {
+		t.Fatal("expected loopback addresses to return true")
+	}
+	if IsLoopbackListen("0.0.0.0:8765") || IsLoopbackListen("example.com:8765") || IsLoopbackListen("invalid") {
+		t.Fatal("expected non-loopback or invalid listen addresses to return false")
+	}
 }

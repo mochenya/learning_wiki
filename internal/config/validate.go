@@ -36,7 +36,7 @@ func (c Config) Validate() error {
 			}
 		}
 		if c.Server.PublicURL != "" {
-			if err := checkEndpointURL(c.Server.PublicURL, false); err != nil {
+			if err := CheckEndpointURL(c.Server.PublicURL, false); err != nil {
 				return errors.New("server.public_url 必须是无凭据和查询参数的 HTTPS 地址，仅回环可使用 HTTP")
 			}
 		}
@@ -47,7 +47,7 @@ func (c Config) Validate() error {
 		if c.Auth.OAuth.Enabled {
 			return errors.New("remote 模式暂不支持 OAuth，请使用静态 Token")
 		}
-		if err := checkEndpointURL(c.Remote.URL, false); err != nil {
+		if err := CheckEndpointURL(c.Remote.URL, false); err != nil {
 			return errors.New("remote.url 必须是无凭据和查询参数的 HTTPS 地址，仅回环可使用 HTTP")
 		}
 	default:
@@ -93,9 +93,17 @@ func IsLoopbackListen(listen string) bool {
 	return loopback(host)
 }
 
-func loopback(host string) bool { return host == "localhost" || net.ParseIP(host).IsLoopback() }
+func loopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.Unmap().IsLoopback()
+}
 
-func checkEndpointURL(raw string, allowQuery bool) error {
+// CheckEndpointURL 校验外部端点地址，要求无凭据与片段且使用 HTTPS（仅回环地址允许 HTTP）。
+// allowQuery 为 false 时拒绝包含查询参数的地址。
+func CheckEndpointURL(raw string, allowQuery bool) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
 		return errors.New("invalid url")
@@ -114,14 +122,14 @@ func (c Config) CheckOAuth() error {
 	if !c.Auth.OAuth.Enabled {
 		return nil
 	}
-	if err := checkEndpointURL(c.Server.PublicURL, false); err != nil {
+	if err := CheckEndpointURL(c.Server.PublicURL, false); err != nil {
 		return errors.New("启用 OAuth 时必须配置有效的 server.public_url（HTTPS，仅回环允许 HTTP）")
 	}
-	if err := checkEndpointURL(c.Auth.OAuth.Issuer, false); err != nil {
+	if err := CheckEndpointURL(c.Auth.OAuth.Issuer, false); err != nil {
 		return errors.New("启用 OAuth 时必须配置有效的 auth.oauth.issuer（HTTPS，仅回环允许 HTTP）")
 	}
 	if c.Auth.OAuth.JWKSURL != "" {
-		if err := checkEndpointURL(c.Auth.OAuth.JWKSURL, true); err != nil {
+		if err := CheckEndpointURL(c.Auth.OAuth.JWKSURL, true); err != nil {
 			return errors.New("auth.oauth.jwks_url 必须是无凭据的 HTTPS 地址，仅回环允许 HTTP")
 		}
 	}
